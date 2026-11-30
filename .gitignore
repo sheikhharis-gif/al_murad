@@ -39,3 +39,9 @@ staticfiles/
 *.sln
 *.swp
 .DS_Store
+
+# Secrets / private business data
+.django_secret_key
+.django_secret_key.*.tmp
+.env
+AMG Details.xlsx

@@ -51,7 +51,12 @@
                 <p class="subtitle">Sign in to your fleet dashboard</p>
             </div>
 
-            {% if form.errors %}
+            {% if login_locked %}
+            <div class="login-error">
+                <i class="bi bi-shield-lock me-1"></i>
+                Too many failed sign-in attempts. Please wait 15 minutes and try again.
+            </div>
+            {% elif form.errors %}
             <div class="login-error">
                 <i class="bi bi-exclamation-circle me-1"></i>
                 Invalid username or password. Please try again.

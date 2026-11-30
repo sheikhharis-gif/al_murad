@@ -10,17 +10,39 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 
+import os
+import secrets
+import tempfile
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# On the origins hosting the persistent volume is mounted at /data and the
+# site is only reachable over HTTPS (Cloudflare Tunnel).
+ON_HOSTING = Path("/data").is_dir()
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "django-insecure-o@fb22jv6r_63!0t34+ysu5_1lz&%f70th%*+ycx@h3+q^d05s"
+def _load_secret_key():
+    """SECRET_KEY from the environment, else from a key file that is created
+    once with a random value and never committed. The old key was in the
+    (public) repository, so it must not be used any more."""
+    if os.environ.get("DJANGO_SECRET_KEY"):
+        return os.environ["DJANGO_SECRET_KEY"]
+    key_file = Path("/data/.django_secret_key") if ON_HOSTING else BASE_DIR / ".django_secret_key"
+    if not key_file.exists():
+        tmp = key_file.with_name(f"{key_file.name}.{os.getpid()}.tmp")
+        tmp.write_text(secrets.token_urlsafe(64))
+        try:
+            os.link(tmp, key_file)  # atomic: if several processes race, the first one wins
+        except FileExistsError:
+            pass
+        finally:
+            tmp.unlink()
+    return key_file.read_text().strip()
+
+
+SECRET_KEY = _load_secret_key()
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = False
@@ -135,5 +157,20 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 LOGIN_URL = "/accounts/login/"
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/accounts/login/"
+
+# Shared by all gunicorn workers in the container (sign-in attempt counts).
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": os.path.join(tempfile.gettempdir(), "almurad_cache"),
+    }
+}
+
+if ON_HOSTING:
+    # Cookies only travel over HTTPS, and browsers are told to always use
+    # HTTPS for this site (HSTS) so nobody on the network can downgrade it.
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = 31536000
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
