@@ -1332,8 +1332,18 @@ def client_stopover_save(request, client_id):
             amount = Decimal(request.POST.get("amount") or "")
         except InvalidOperation:
             amount = None
+        rate_id = request.POST.get("rate_id")
         if not vt_id or zone not in dict(StopoverRate.ZONE_CHOICES) or amount is None or amount < 0:
             messages.error(request, "Choose a vehicle type and stop location, and enter the stopover charges.")
+        elif rate_id:
+            # Editing an existing row (its vehicle type / location may change too).
+            rate = get_object_or_404(StopoverRate, id=rate_id, client=client)
+            if StopoverRate.objects.filter(client=client, vehicle_type_id=vt_id, zone=zone).exclude(id=rate.id).exists():
+                messages.error(request, "Stopover charges for that vehicle type and location already exist - edit that row instead.")
+            else:
+                rate.vehicle_type_id, rate.zone, rate.amount = vt_id, zone, amount
+                rate.save()
+                messages.success(request, f"Stopover charges updated: {rate}.")
         else:
             rate, created = StopoverRate.objects.update_or_create(
                 client=client, vehicle_type_id=vt_id, zone=zone, defaults={"amount": amount})

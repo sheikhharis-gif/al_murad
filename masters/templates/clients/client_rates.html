@@ -196,8 +196,12 @@
                 </div>
                 <div class="row g-3">
                     <div class="col-lg-4">
-                        <form method="post" action="{% url 'client_stopover_save' client.id %}" class="row g-2 align-items-end m-0">
+                        <form method="post" action="{% url 'client_stopover_save' client.id %}" class="row g-2 align-items-end m-0" id="stopoverForm">
                             {% csrf_token %}
+                            <input type="hidden" name="rate_id" value="">
+                            <div class="col-12 d-none" id="stopoverEditNote">
+                                <div class="alert alert-info py-1 px-2 small mb-0"><i class="bi bi-pencil me-1"></i>Editing a stopover charge</div>
+                            </div>
                             <div class="col-12">
                                 <label class="form-label small fw-bold mb-1">Vehicle Type</label>
                                 <select name="vehicle_type" class="form-select form-select-sm" required>
@@ -216,7 +220,10 @@
                                 <input type="number" name="amount" step="0.01" min="0" class="form-control form-control-sm" placeholder="e.g. 5000" required>
                             </div>
                             <div class="col-12">
-                                <button class="btn btn-sm btn-dark w-100 fw-bold"><i class="bi bi-save me-1"></i>Save Stopover Charges</button>
+                                <div class="d-flex gap-2">
+                                    <button class="btn btn-sm btn-dark w-100 fw-bold" id="stopoverSaveBtn"><i class="bi bi-save me-1"></i>Save Stopover Charges</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary fw-bold d-none" id="stopoverCancelBtn" onclick="stopoverCancelEdit()">Cancel</button>
+                                </div>
                                 <div class="form-text small">Same vehicle type + location again replaces the amount.</div>
                             </div>
                         </form>
@@ -232,7 +239,9 @@
                                     <td class="fw-bold">{{ r.vehicle_type.name }}</td>
                                     <td>{{ r.get_zone_display }}</td>
                                     <td class="text-end fw-bold">{{ r.amount|floatformat:0 }}</td>
-                                    <td class="text-end">
+                                    <td class="text-end text-nowrap">
+                                        <button type="button" class="btn btn-sm btn-white text-primary border py-0" title="Edit"
+                                            onclick="stopoverEdit({{ r.id }}, {{ r.vehicle_type_id }}, '{{ r.zone }}', '{{ r.amount|stringformat:'s' }}')"><i class="bi bi-pencil"></i></button>
                                         <form method="post" action="{% url 'client_stopover_delete' client.id r.id %}" class="d-inline m-0">
                                             {% csrf_token %}
                                             <button type="submit" class="btn btn-sm btn-white text-danger border py-0" title="Delete"
@@ -1252,5 +1261,29 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
     });
+</script>
+<script>
+    // Stopover Charges: the pencil loads a row into the form on the left, and
+    // saving then updates that row instead of adding a new one.
+    function stopoverEdit(id, vtId, zone, amount) {
+        var form = document.getElementById('stopoverForm');
+        form.rate_id.value = id;
+        form.vehicle_type.value = vtId;
+        form.zone.value = zone;
+        form.amount.value = parseFloat(amount);
+        document.getElementById('stopoverSaveBtn').innerHTML = '<i class="bi bi-check-lg me-1"></i>Update Stopover Charges';
+        document.getElementById('stopoverCancelBtn').classList.remove('d-none');
+        document.getElementById('stopoverEditNote').classList.remove('d-none');
+        form.scrollIntoView({behavior: 'smooth', block: 'center'});
+        form.amount.focus();
+    }
+    function stopoverCancelEdit() {
+        var form = document.getElementById('stopoverForm');
+        form.reset();
+        form.rate_id.value = '';
+        document.getElementById('stopoverSaveBtn').innerHTML = '<i class="bi bi-save me-1"></i>Save Stopover Charges';
+        document.getElementById('stopoverCancelBtn').classList.add('d-none');
+        document.getElementById('stopoverEditNote').classList.add('d-none');
+    }
 </script>
 {% endblock %}
