@@ -339,6 +339,9 @@
                     <span class="input-group-text bg-white">to</span>
                     <input type="date" class="form-control rate-search-to" title="Effective Date to">
                 </div>
+                <select class="form-select form-select-sm rate-search-vt" style="max-width: 190px;" title="Vehicle Type">
+                    <option value="">All vehicle types</option>
+                </select>
                 <span class="small text-muted rate-search-count"></span>
             </div>
             <div style="max-height: 400px; overflow: auto;">
@@ -381,7 +384,7 @@
                     </thead>
                     <tbody id="rateTableBody">
                         {% for r in rates %}
-                        <tr class="rate-row" data-date="{{ r.effective_date|date:'Y-m-d' }}" data-search="{{ r.sub_category.name|default:'' }} {{ r.get_rate_type_display }} {{ r.route.route_code }} {{ r.route.origin.name }} {{ r.route.destination.name }} {{ r.fuel_product.name|default:'' }} {{ r.vehicle_type.name|default:'' }} {{ r.weight_tons|floatformat:'-2' }}">
+                        <tr class="rate-row" data-date="{{ r.effective_date|date:'Y-m-d' }}" data-vt="{{ r.vehicle_type.name|default:'' }}" data-search="{{ r.sub_category.name|default:'' }} {{ r.get_rate_type_display }} {{ r.route.route_code }} {{ r.route.origin.name }} {{ r.route.destination.name }} {{ r.fuel_product.name|default:'' }} {{ r.vehicle_type.name|default:'' }} {{ r.weight_tons|floatformat:'-2' }}">
                             {% if client.has_sub_categories %}
                             <td class="text-center">{{ r.sub_category.name|default:"--" }}</td>
                             <td class="text-center">{% if r.rate_type == 'FIXED' %}<span class="badge bg-warning-subtle text-warning-emphasis border">FIXED</span>{% else %}<span class="badge bg-success-subtle text-success-emphasis border">AUTO</span>{% endif %}</td>
@@ -514,6 +517,9 @@
                     <span class="input-group-text bg-white">to</span>
                     <input type="date" class="form-control rate-search-to" title="Effective Date to">
                 </div>
+                <select class="form-select form-select-sm rate-search-vt" style="max-width: 190px;" title="Vehicle Type">
+                    <option value="">All vehicle types</option>
+                </select>
                 <span class="small text-muted rate-search-count"></span>
             </div>
             <div style="max-height: 400px; overflow: auto;">
@@ -552,7 +558,7 @@
                     </thead>
                     <tbody id="dedicatedTableBody">
                         {% for r in dedicated_rates %}
-                        <tr class="rate-row" data-date="{{ r.effective_date|date:'Y-m-d' }}" data-search="{{ r.vehicle.vehicle_number }} {{ r.route.route_code|default:'' }} {{ r.vehicle_type.name|default:'' }} {{ r.weight_tons|floatformat:'-2' }}">
+                        <tr class="rate-row" data-date="{{ r.effective_date|date:'Y-m-d' }}" data-vt="{{ r.vehicle_type.name|default:'' }}" data-search="{{ r.vehicle.vehicle_number }} {{ r.route.route_code|default:'' }} {{ r.vehicle_type.name|default:'' }} {{ r.weight_tons|floatformat:'-2' }}">
                             <td class="fw-bold text-dark">{{ r.vehicle.vehicle_number }}</td>
                             <td class="text-center">{{ r.fixed_cost|acct }}</td>
                             <td class="text-center">{{ r.month|date:"M-y" }}</td>
@@ -1217,7 +1223,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 row._words = key.split(/[\s\-\/(),]+/).filter(Boolean);
             });
             var empty = document.createElement('tr');
-            empty.innerHTML = '<td colspan="14" class="text-center py-4 text-muted">No rate matches your search / dates.</td>';
+            empty.innerHTML = '<td colspan="14" class="text-center py-4 text-muted">No rate matches your search / filters.</td>';
             empty.style.display = 'none';
             tbody.appendChild(empty);
 
@@ -1227,25 +1233,32 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             var from = box.querySelector('.rate-search-from');
             var to = box.querySelector('.rate-search-to');
+            var vt = box.querySelector('.rate-search-vt');
+            rows.map(function (r) { return r.dataset.vt || ''; })
+                .filter(function (v, i, all) { return v && all.indexOf(v) === i; })
+                .sort(function (x, y) { return x.localeCompare(y, undefined, {numeric: true}); })
+                .forEach(function (v) { vt.add(new Option(v, v)); });
             function apply() {
                 var tokens = input.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
-                var f = from.value, t2 = to.value;  // yyyy-mm-dd, so plain text compare works
+                var f = from.value, t2 = to.value, v = vt.value;  // yyyy-mm-dd, so plain text compare works
                 var shown = 0;
                 rows.forEach(function (row) {
                     var d = row.dataset.date || '';
                     var ok = tokens.every(function (t) { return matches(row, t); })
-                        && (!f || (d && d >= f)) && (!t2 || (d && d <= t2));
+                        && (!f || (d && d >= f)) && (!t2 || (d && d <= t2))
+                        && (!v || row.dataset.vt === v);
                     row.style.display = ok ? '' : 'none';
                     if (ok) shown++;
                 });
                 empty.style.display = shown ? 'none' : '';
-                count.textContent = (tokens.length || f || t2) ? shown + ' of ' + rows.length + ' rates' : '';
+                count.textContent = (tokens.length || f || t2 || v) ? shown + ' of ' + rows.length + ' rates' : '';
             }
             input.addEventListener('input', apply);
             from.addEventListener('change', apply);
             to.addEventListener('change', apply);
+            vt.addEventListener('change', apply);
             input.addEventListener('keydown', function (e) { if (e.key === 'Escape') { input.value = ''; apply(); } if (e.key === 'Enter') e.preventDefault(); });
-            box.querySelector('.rate-search-clear').addEventListener('click', function () { input.value = ''; from.value = ''; to.value = ''; apply(); input.focus(); });
+            box.querySelector('.rate-search-clear').addEventListener('click', function () { input.value = ''; from.value = ''; to.value = ''; vt.value = ''; apply(); input.focus(); });
         });
     });
 </script>
