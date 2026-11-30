@@ -58,6 +58,86 @@ def _backup_once(log):
         os.remove(os.path.join(BACKUP_DIR, old))
 
 
+# ---- Weekly off-server copy by email ----------------------------------------
+# /data/backups lives on the same disk as the database, so once a week the
+# newest backup is gzipped (~300 KB) and emailed out. Settings come from the
+# panel's .env (written to /app/.env); nothing is sent until they are filled:
+#   BACKUP_EMAIL_TO=someone@example.com      (comma-separate several)
+#   SMTP_HOST=smtp.gmail.com
+#   SMTP_PORT=587
+#   SMTP_USER=sender@gmail.com
+#   SMTP_PASSWORD=<app password>
+ENV_FILE = "/app/.env"
+EMAIL_EVERY_DAYS = 7
+EMAIL_MARKER = "/data/backups/.last_emailed"
+
+
+def _env():
+    import os
+
+    values = dict(os.environ)
+    try:
+        with open(ENV_FILE, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    key, val = line.split("=", 1)
+                    values[key.strip()] = val.strip().strip('"').strip("'")
+    except FileNotFoundError:
+        pass
+    return values
+
+
+def _email_backup(log):
+    import glob
+    import gzip
+    import os
+    import smtplib
+    import time
+    from email.message import EmailMessage
+
+    env = _env()
+    to = [a.strip() for a in env.get("BACKUP_EMAIL_TO", "").split(",") if a.strip()]
+    host, user, password = env.get("SMTP_HOST"), env.get("SMTP_USER"), env.get("SMTP_PASSWORD")
+    if not (to and host and user and password):
+        return
+    try:
+        if time.time() - os.path.getmtime(EMAIL_MARKER) < EMAIL_EVERY_DAYS * 86400:
+            return
+    except FileNotFoundError:
+        pass
+    backups = sorted(glob.glob(os.path.join(BACKUP_DIR, "db-*.sqlite3")))
+    if not backups:
+        return
+    latest = backups[-1]
+    name = os.path.basename(latest)
+    with open(latest, "rb") as fh:
+        data = gzip.compress(fh.read())
+
+    msg = EmailMessage()
+    msg["Subject"] = f"Al Murad database backup {name[3:13]}"
+    msg["From"] = user
+    msg["To"] = ", ".join(to)
+    msg.set_content(
+        f"Weekly backup of the Al Murad Fleet Management database ({name}).\n\n"
+        "Keep this email. To restore: unzip the attachment, upload it to the server "
+        "as /data/db.sqlite3 and restart the app.\n")
+    msg.add_attachment(data, maintype="application", subtype="gzip", filename=name + ".gz")
+
+    port = int(env.get("SMTP_PORT") or 587)
+    if port == 465:
+        smtp = smtplib.SMTP_SSL(host, port, timeout=60)
+    else:
+        smtp = smtplib.SMTP(host, port, timeout=60)
+        smtp.starttls()
+    with smtp:
+        smtp.login(user, password)
+        smtp.send_message(msg)
+    with open(EMAIL_MARKER, "w") as fh:
+        fh.write(name)
+    log.info("backup %s emailed to %s", name, ", ".join(to))
+
+
 def when_ready(server):
     import threading
     import time
@@ -68,6 +148,10 @@ def when_ready(server):
                 _backup_once(server.log)
             except Exception:
                 server.log.exception("daily backup failed")
+            try:
+                _email_backup(server.log)
+            except Exception:
+                server.log.exception("emailing the backup failed")
             time.sleep(3600)
 
     threading.Thread(target=loop, name="daily-db-backup", daemon=True).start()
