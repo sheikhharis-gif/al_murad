@@ -1,4 +1,5 @@
 import datetime as dt
+from django.conf import settings
 import io
 import json
 from datetime import date
@@ -572,14 +573,14 @@ def trips_excel(request):
         ws.row_dimensions[row].height = 18
     ws.row_dimensions[1].height = 45
 
-    logo_path = Path(__file__).resolve().parent.parent / "static" / "images" / "amglogo.png"
+    logo_path = Path(__file__).resolve().parent.parent / "static" / settings.BRAND["logo"]
     if logo_path.exists():
         try:
             logo_image = XLImage(str(logo_path))
             logo_image.width = 170
             logo_image.height = 55
             ws.add_image(logo_image, 'A1')
-            set_cell(2, 1, 'Al Murad Logistics', bold=True)
+            set_cell(2, 1, settings.BRAND['name'], bold=True)
         except Exception:
             pass
 
@@ -639,7 +640,7 @@ def trips_pdf(request):
         spaceBefore=0,
     )
 
-    logo_path = Path(__file__).resolve().parent.parent / "static" / "images" / "amglogo.png"
+    logo_path = Path(__file__).resolve().parent.parent / "static" / settings.BRAND["logo"]
     header_elements = []
     if logo_path.exists():
         try:
@@ -649,7 +650,7 @@ def trips_pdf(request):
             pass
 
     company_para = Paragraph(
-        "<b>Al Murad Logistics</b><br/>"
+        f"<b>{settings.BRAND['name']}</b><br/>"
         "<font size=14>Trip Sheet Own</font><br/>"
         f"<font size=10>Generated on {dt.date.today().strftime('%d %b, %Y')}</font>",
         normal,
@@ -980,7 +981,7 @@ def job_invoice_pdf(request, job_id):
     response['Content-Disposition'] = f'attachment; filename="Trip_Sheet_Job_{job_id}.pdf"'
 
     template = get_template(template_path)
-    html = template.render(context)
+    html = template.render({**context, "brand": settings.BRAND})
 
     pisa_status = pisa.CreatePDF(html, dest=response)
 

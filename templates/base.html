@@ -4,8 +4,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Dashboard{% endblock %} | Al Murad Logistics</title>
-    <link rel="icon" type="image/png" href="{% static 'images/amglogo.png' %}">
+    <title>{% block title %}Dashboard{% endblock %} | {{ brand.name }}</title>
+    <link rel="icon" type="image/png" href="{% static brand.logo %}">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
@@ -14,13 +14,14 @@
     {% block extra_css %}{% endblock %}
 </head>
 <body>
+{% if demo_mode %}<div style="background:#f59e0b;color:#111827;text-align:center;font-weight:700;font-size:.8rem;padding:4px 8px;letter-spacing:.3px;position:relative;z-index:2000;">DEMO VERSION &middot; sample data only &middot; changes are reset every night</div>{% endif %}
 
 <nav class="app-navbar navbar navbar-expand-xl sticky-top">
     <div class="container-fluid px-3 px-xl-4">
         <a href="{% if is_expense_only %}{% url 'expense_list' %}{% elif is_workshop_only %}{% url 'maintenance_list' %}{% else %}{% url 'dashboard' %}{% endif %}" class="app-brand navbar-brand">
-            <img src="{% static 'images/amglogo.png' %}" alt="Al Murad">
+            <img src="{% static brand.logo %}" alt="{{ brand.short }}">
             <span class="brand-text">
-                <span class="name">Al Murad</span>
+                <span class="name">{{ brand.short }}</span>
                 <span class="tagline">Fleet Management</span>
             </span>
         </a>
@@ -78,7 +79,7 @@
                 <ul class="dropdown-menu dropdown-menu-end header-dropdown">
                     <li class="px-3 py-2 border-bottom">
                         <strong style="font-size:0.9rem;">{% if user.is_authenticated %}{{ user.username }}{% endif %}</strong>
-                        <div style="font-size:0.78rem;color:#64748b;">Al Murad Logistics</div>
+                        <div style="font-size:0.78rem;color:#64748b;">{{ brand.name }}</div>
                     </li>
                     {% if not is_expense_only %}
                     <li><a class="dropdown-item" href="{% url 'maintenance_list' %}"><i class="bi bi-wrench me-2"></i>Maintenance</a></li>
@@ -266,7 +267,7 @@
 </main>
 
 <footer class="app-footer">
-    <span>&copy; 2026 Al Murad Logistics. All rights reserved.</span>
+    <span>&copy; 2026 {{ brand.name }}. All rights reserved.</span>
     <span>Crafted by <a href="#" class="brand-link">ORIGINS SOLUTIONS</a></span>
 </footer>
 

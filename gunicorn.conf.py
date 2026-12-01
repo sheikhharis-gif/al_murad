@@ -138,12 +138,91 @@ def _email_backup(log):
     log.info("backup %s emailed to %s", name, ", ".join(to))
 
 
+# ---- Public demo copy (DEMO_MODE=1 in the panel's .env) ----------------------
+# First start on an empty database: fill it with made-up sample data and keep
+# a clean copy. Every night at 3 AM (Pakistan) the clean copy is put back, so
+# whatever visitors changed during the day is gone the next morning.
+DEMO_SEED = "/data/demo-seed.sqlite3"
+DEMO_RESET_MARKER = "/data/.demo_last_reset"
+
+
+def _demo_on():
+    return _env().get("DEMO_MODE", "").lower() in ("1", "true", "yes", "on")
+
+
+def _sqlite_copy(src_path, dst_path):
+    import sqlite3
+
+    src = sqlite3.connect(src_path, timeout=60)
+    dst = sqlite3.connect(dst_path, timeout=60)
+    try:
+        src.backup(dst)
+    finally:
+        dst.close()
+        src.close()
+
+
+def _manage(*args):
+    import subprocess
+    import sys
+
+    subprocess.run([sys.executable, "manage.py", *args], check=True, timeout=600)
+
+
+def _demo_prepare(log):
+    import os
+
+    if not os.path.exists(DEMO_SEED):
+        _manage("seed_demo")  # refuses to run if the database already has data
+        _sqlite_copy(DB_PATH, DEMO_SEED)
+        log.info("demo: sample data created and saved to %s", DEMO_SEED)
+    _manage("seed_demo", "--user-only")  # picks up a changed DEMO_PASSWORD
+
+
+def _demo_nightly_reset(log):
+    import os
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone(timedelta(hours=5)))
+    if now.hour != 3 or not os.path.exists(DEMO_SEED):
+        return
+    today = now.strftime("%Y-%m-%d")
+    try:
+        with open(DEMO_RESET_MARKER) as fh:
+            if fh.read().strip() == today:
+                return
+    except FileNotFoundError:
+        pass
+    _sqlite_copy(DEMO_SEED, DB_PATH)
+    _manage("seed_demo", "--user-only")
+    with open(DEMO_RESET_MARKER, "w") as fh:
+        fh.write(today)
+    log.info("demo: database reset to the sample data")
+
+
+def on_starting(server):
+    if _demo_on():
+        try:
+            _demo_prepare(server.log)
+        except Exception:
+            server.log.exception("demo: preparing sample data failed")
+
+
 def when_ready(server):
     import threading
     import time
 
+    demo = _demo_on()
+
     def loop():
         while True:
+            if demo:
+                try:
+                    _demo_nightly_reset(server.log)
+                except Exception:
+                    server.log.exception("demo: nightly reset failed")
+                time.sleep(900)
+                continue
             try:
                 _backup_once(server.log)
             except Exception:

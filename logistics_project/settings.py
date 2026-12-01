@@ -44,6 +44,36 @@ def _load_secret_key():
 
 SECRET_KEY = _load_secret_key()
 
+
+def _read_env_file(path="/app/.env"):
+    """KEY=VALUE lines from the hosting panel's .env file (if any)."""
+    values = {}
+    try:
+        for line in Path(path).read_text().splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                key, value = line.split("=", 1)
+                values[key.strip()] = value.strip().strip('"').strip("'")
+    except OSError:
+        pass
+    return values
+
+
+# Public demo copy: DEMO_MODE=1 (environment or .env) swaps the company name
+# and logo for a neutral brand, shows a DEMO banner and limits a few actions.
+DEMO_SETTINGS = {**_read_env_file(), **{k: v for k, v in os.environ.items() if k.startswith("DEMO_")}}
+DEMO_MODE = DEMO_SETTINGS.get("DEMO_MODE", "").lower() in ("1", "true", "yes", "on")
+
+if DEMO_MODE:
+    BRAND = {
+        "short": DEMO_SETTINGS.get("DEMO_BRAND", "FleetDesk"),
+        "name": DEMO_SETTINGS.get("DEMO_BRAND", "FleetDesk") + " Logistics",
+        "logo": "images/demo-logo.png",
+    }
+else:
+    BRAND = {"short": "Al Murad", "name": "Al Murad Logistics", "logo": "images/amglogo.png"}
+BRAND["upper"] = BRAND["name"].upper()
+
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = False
 ALLOWED_HOSTS = ['harisuddin.pythonanywhere.com', '127.0.0.1', 'localhost']
@@ -72,6 +102,7 @@ MIDDLEWARE = [
     "operations.middleware.LoginRequiredMiddleware",
     "operations.middleware.RestrictedGroupMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "operations.middleware.DemoGuardMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
@@ -91,6 +122,7 @@ TEMPLATES = [
                 "operations.context_processors.fleet_alerts",
                 "operations.context_processors.access_flags",
                 "operations.context_processors.copy_numbers",
+                "operations.context_processors.brand",
             ],
         },
     },

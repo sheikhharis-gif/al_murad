@@ -45,3 +45,9 @@ def copy_numbers(request):
     if not request.user.is_authenticated or not hasattr(request, "session"):
         return {}
     return {"copy_numbers": request.session.pop("copy_numbers", None) or []}
+
+
+def brand(request):
+    """Company name / logo shown on every page (a neutral one on the demo copy)."""
+    from django.conf import settings
+    return {"brand": settings.BRAND, "demo_mode": settings.DEMO_MODE}

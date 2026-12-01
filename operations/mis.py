@@ -6,6 +6,7 @@ by client / vehicle / route / expense head, and the full MIS data sheet - one
 row per trip in the client's MIS column layout. Downloadable as Excel and PDF.
 """
 import datetime as dt
+from django.conf import settings
 import io
 from collections import OrderedDict
 from decimal import Decimal, InvalidOperation
@@ -460,7 +461,7 @@ def rental_mis_excel(request):
     header_font = Font(bold=True, color="FFFFFF")
     header_fill = PatternFill("solid", fgColor="1F4E79")
     border = Border(bottom=Side(style="thin", color="D9E2F3"))
-    ws.append(["Al Murad Logistics - Rental MIS"])
+    ws.append([settings.BRAND["name"] + " - Rental MIS"])
     ws["A1"].font = Font(bold=True, size=14)
     ws.append(data["headers"])
     for cell in ws[2]:
@@ -562,7 +563,7 @@ def mis_excel(request):
     # Sheet 1: MIS data in the client's layout (header row 2, data from row 3)
     ws = wb.active
     ws.title = "MIS Data"
-    ws.cell(row=1, column=1, value=f"Al Murad Logistics - Operational MIS Data ({_period_label(data['filters'])})").font = Font(bold=True, size=11)
+    ws.cell(row=1, column=1, value=settings.BRAND["name"] + f" - Operational MIS Data ({_period_label(data['filters'])})").font = Font(bold=True, size=11)
     write_row(ws, 2, data["headers"], font=bold, fill=head_fill)
     for c in range(1, len(data["headers"]) + 1):
         ws.cell(row=2, column=c).alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
@@ -582,7 +583,7 @@ def mis_excel(request):
 
     # Sheet 2: summary and breakdowns
     ss = wb.create_sheet("Summary")
-    ss.cell(row=1, column=1, value="Al Murad Logistics - Operational MIS Summary").font = Font(bold=True, size=12)
+    ss.cell(row=1, column=1, value=settings.BRAND["name"] + " - Operational MIS Summary").font = Font(bold=True, size=12)
     ss.cell(row=2, column=1, value=_period_label(data["filters"])).font = normal
     r = 4
 
@@ -625,7 +626,7 @@ def mis_pdf(request):
                             topMargin=10 * mm, bottomMargin=10 * mm, title="Operational MIS Data")
     styles = getSampleStyleSheet()
     elements = [
-        Paragraph("Al Murad Logistics - Operational MIS Data", styles["Title"]),
+        Paragraph(settings.BRAND["name"] + " - Operational MIS Data", styles["Title"]),
         Paragraph(_period_label(data["filters"]), styles["Normal"]),
         Spacer(1, 6 * mm),
     ]

@@ -1,4 +1,5 @@
 import json
+from django.conf import settings
 from decimal import Decimal, InvalidOperation
 from . import rate_correct, rate_fuel
 from urllib.request import Request, urlopen
@@ -41,7 +42,7 @@ def _fetch_live_fuel_prices():
     # allowed host on that plan, only a paid plan lifts the restriction.
     # Back to the whitelisted trackmate.page feed until/unless that changes.
     try:
-        request = Request(FUEL_PRICES_API_URL, headers={"User-Agent": "Al-Murad-Logistics/1.0"})
+        request = Request(FUEL_PRICES_API_URL, headers={"User-Agent": "Fleet-Logistics/1.0"})
         with urlopen(request, timeout=8) as response:
             payload = json.loads(response.read().decode("utf-8"))
         return [price for price in payload.get("prices", []) if price.get("price_pkr") is not None]
@@ -1644,7 +1645,7 @@ def salary_slip_pdf(request, salary_id):
     salary = get_object_or_404(DriverSalary.objects.select_related("driver"), id=salary_id)
 
     template = get_template("salary/salary_slip_pdf.html")
-    html = template.render({"s": salary, "issue_date": date.today()})
+    html = template.render({"s": salary, "issue_date": date.today(), "brand": settings.BRAND})
 
     response = HttpResponse(content_type="application/pdf")
     response["Content-Disposition"] = (

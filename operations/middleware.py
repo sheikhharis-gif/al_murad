@@ -64,3 +64,26 @@ class RestrictedGroupMiddleware:
                     home = RESTRICTED_GROUPS[next(iter(memberships))]["home"]
                     return redirect(home)
         return self.get_response(request)
+
+
+class DemoGuardMiddleware:
+    """On the public demo copy (DEMO_MODE) keep visitors out of the places that
+    could lock others out or reach beyond the sample data: Django admin (users,
+    passwords) and password change. Everything else works on the sample data,
+    which is put back every night."""
+
+    BLOCKED = ("/admin/", "/accounts/password_change/")
+
+    def __init__(self, get_response):
+        from django.conf import settings
+        self.enabled = settings.DEMO_MODE
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if self.enabled and request.path.startswith(self.BLOCKED):
+            from django.contrib import messages
+            from django.shortcuts import redirect
+            if request.user.is_authenticated:
+                messages.info(request, "This part is turned off in the demo.")
+            return redirect("/")
+        return self.get_response(request)
