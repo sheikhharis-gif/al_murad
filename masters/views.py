@@ -1236,28 +1236,30 @@ def client_rates(request, client_id):
     # known price per fuel product (now fed by PSO Fuel Prices too) - the
     # add-rate form's JS uses these to show a sensible starting value, but
     # the fields stay editable so it's never a hard lock.
+    # Every entry is sent (newest first), so the form can pick the one in
+    # force on the Eff. Date being entered, not just today's.
     last_by_route = {}
     for r in rates:
         weight_key = format(r.weight_tons.normalize(), "f") if r.weight_tons is not None else ""
         key = f"{r.route_id}|{r.fuel_product_id or ''}|{r.vehicle_type_id or ''}|{weight_key}|{r.sub_category_id or ''}"
-        if key not in last_by_route:
-            last_by_route[key] = {
-                "fuel_price": str(r.updated_fuel_price),
-                "trip_cost": str(r.updated_trip_cost),
-                "effective_percent": str(r.effective_percent),
-                # shown under the box so it's clear where the auto value came from
-                "date": f"{r.effective_date:%d-%b-%y}" if r.effective_date else "",
-            }
+        last_by_route.setdefault(key, []).append({
+            "iso": f"{r.effective_date:%Y-%m-%d}" if r.effective_date else "",
+            "fuel_price": str(r.updated_fuel_price),
+            "trip_cost": str(r.updated_trip_cost),
+            "effective_percent": str(r.effective_percent),
+            # shown under the box so it's clear where the auto value came from
+            "date": f"{r.effective_date:%d-%b-%y}" if r.effective_date else "",
+        })
 
     # PSO prices (Suppliers > Fuel Rates) only - a supplier's own purchase
-    # prices aren't the index client rates run on.
-    latest_fuel_prices, latest_fuel_dates = {}, {}
-    for fuel_rate in rate_fuel.pso_fuel_prices().select_related("product").order_by(
-        "product_id", "-effective_date", "-id"
-    ):
-        if fuel_rate.product_id not in latest_fuel_prices:
-            latest_fuel_prices[fuel_rate.product_id] = str(fuel_rate.fuel_price)
-            latest_fuel_dates[fuel_rate.product_id] = f"{fuel_rate.effective_date:%d-%b-%y}"
+    # prices aren't the index client rates run on. Whole history, newest first.
+    fuel_history = {}
+    for fuel_rate in rate_fuel.pso_fuel_prices().order_by("product_id", "-effective_date", "-id"):
+        fuel_history.setdefault(fuel_rate.product_id, []).append({
+            "iso": f"{fuel_rate.effective_date:%Y-%m-%d}",
+            "price": str(fuel_rate.fuel_price),
+            "date": f"{fuel_rate.effective_date:%d-%b-%y}",
+        })
 
     dedicated_rates = DedicatedRate.objects.filter(client=client).select_related("vehicle", "route", "vehicle_type")
     dedicated_form = DedicatedRateForm(auto_id="id_ded_%s")
@@ -1271,8 +1273,7 @@ def client_rates(request, client_id):
         "stopover_rates": StopoverRate.objects.filter(client=client).select_related("vehicle_type"),
         "stopover_zones": StopoverRate.ZONE_CHOICES,
         "last_by_route_json": json.dumps(last_by_route),
-        "latest_fuel_prices_json": json.dumps(latest_fuel_prices),
-        "latest_fuel_dates_json": json.dumps(latest_fuel_dates),
+        "fuel_history_json": json.dumps(fuel_history),
         "dedicated_rates": dedicated_rates,
         "dedicated_form": dedicated_form,
         "routes_distance_json": json.dumps(routes_distance),

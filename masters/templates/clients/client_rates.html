@@ -982,8 +982,27 @@ document.addEventListener('DOMContentLoaded', function () {
     // Price falls back to the latest known price for the chosen Fuel
     // Product (now includes PSO Fuel Prices entries). Either way these are
     // just starting values, not locks - every field stays fully editable.
+    // Both hold full histories (newest first); the entry used is the one in
+    // force on the Eff. Date typed in the form, so a back-dated rate gets
+    // that day's PSO price and that day's previous rate, not today's.
     var lastByRoute = JSON.parse('{{ last_by_route_json|escapejs }}');
-    var latestFuelPrices = JSON.parse('{{ latest_fuel_prices_json|escapejs }}');
+    var fuelHistory = JSON.parse('{{ fuel_history_json|default:"{}"|escapejs }}');
+    var effDate = document.getElementById('id_effective_date');
+    function onDate(list) {
+        if (!list || !list.length) return null;
+        var iso = effDate && effDate.value ? effDate.value : '';
+        if (!iso) return list[0];
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].iso && list[i].iso <= iso) return list[i];
+        }
+        return null;  // nothing in force yet on that date
+    }
+    function effDateLabel() {
+        if (!effDate || !effDate.value) return 'today';
+        var p = effDate.value.split('-');
+        var mon = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][parseInt(p[1], 10) - 1];
+        return p[2] + '-' + mon + '-' + p[0].slice(2);
+    }
     var routeSelect = document.getElementById('id_route');
     var fuelProductSelect = document.getElementById('id_fuel_product');
     var vehicleTypeSelect = document.getElementById('id_vehicle_type');
@@ -1008,21 +1027,25 @@ document.addEventListener('DOMContentLoaded', function () {
         if (curFuel.dataset.touched || curRate.dataset.touched) return;
         // Same fuel product first; else an older entry saved with no fuel
         // product (same as the server does when the entry is saved).
-        var info = lastByRoute[rateCategoryKey()] || lastByRoute[rateCategoryKey('')];
-        var latestFuelPrice = fuelProductSelect && latestFuelPrices[fuelProductSelect.value];
-        var latestFuelDate = fuelProductSelect && latestFuelDates[fuelProductSelect.value];
-        var psoNote = latestFuelPrice ? 'Latest PSO price (Suppliers > Fuel Rates, ' + latestFuelDate + ')' : '';
+        var info = onDate(lastByRoute[rateCategoryKey()]) || onDate(lastByRoute[rateCategoryKey('')]);
+        var pso = fuelProductSelect ? onDate(fuelHistory[fuelProductSelect.value]) : null;
+        var latestFuelPrice = pso ? pso.price : '';
+        var psoNote = pso
+            ? 'PSO price on ' + effDateLabel() + ' (Suppliers > Fuel Rates, effective ' + pso.date + ')'
+            : (fuelProductSelect && fuelProductSelect.value && fuelHistory[fuelProductSelect.value]
+               ? 'no PSO price on or before ' + effDateLabel() : '');
         if (info) {
             curFuel.value = info.fuel_price;
             curRate.value = info.trip_cost;
             if (effPct && !effPct.dataset.touched) effPct.value = info.effective_percent;
             if (updatedFuel && !updatedFuel.dataset.touched) updatedFuel.value = latestFuelPrice || info.fuel_price;
-            setSource(curFuelSource, 'from this rate\'s last entry' + (info.date ? ' (' + info.date + ')' : ''));
+            setSource(curFuelSource, 'from this rate\'s entry in force on ' + effDateLabel() + (info.date ? ' (effective ' + info.date + ')' : ''));
             if (!updatedFuel || !updatedFuel.dataset.touched)
                 setSource(updFuelSource, psoNote || 'same as last entry - no PSO price for this fuel');
         } else {
             curFuel.value = latestFuelPrice || '';
-            setSource(curFuelSource, psoNote ? psoNote + ' - no earlier entry for this rate' : '');
+            curRate.value = '';  // no entry in force on that date - nothing to start from
+            setSource(curFuelSource, psoNote ? psoNote + ' - no earlier entry for this rate on that date' : '');
             if (updatedFuel && !updatedFuel.dataset.touched) {
                 updatedFuel.value = latestFuelPrice || '';
                 setSource(updFuelSource, psoNote);
@@ -1030,7 +1053,6 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
     // Small note under the auto-filled fuel boxes saying where the number came from.
-    var latestFuelDates = JSON.parse('{{ latest_fuel_dates_json|default:"{}"|escapejs }}');
     var curFuelSource = document.getElementById('curFuelSource');
     var updFuelSource = document.getElementById('updFuelSource');
     function setSource(el, text) {
@@ -1049,6 +1071,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (fuelProductSelect) fuelProductSelect.addEventListener('change', syncCurrentFields);
     if (weightTons) weightTons.addEventListener('input', syncCurrentFields);
     if (subCategorySelect) subCategorySelect.addEventListener('change', syncCurrentFields);
+    if (effDate) effDate.addEventListener('change', syncCurrentFields);
     syncCurrentFields();
 
     document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function (el) {

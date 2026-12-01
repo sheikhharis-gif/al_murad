@@ -675,6 +675,10 @@ class ClientRate(models.Model):
                 vehicle_type=self.vehicle_type,
                 weight_tons=self.weight_tons,
             ).order_by("-effective_date", "-id")
+            # Continue from the entry in force on this entry's date - a
+            # back-dated entry must not start from a later revision.
+            if self.effective_date:
+                same_rate = same_rate.filter(effective_date__lte=self.effective_date)
             previous = same_rate.filter(fuel_product=self.fuel_product).first()
             # Older entries were saved without a Fuel Product - a new entry
             # that has one still continues from them.
