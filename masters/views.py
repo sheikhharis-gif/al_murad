@@ -1254,7 +1254,11 @@ def client_rates(request, client_id):
     # PSO prices (Suppliers > Fuel Rates) only - a supplier's own purchase
     # prices aren't the index client rates run on. Whole history, newest first.
     fuel_history = {}
-    for fuel_rate in rate_fuel.pso_fuel_prices().order_by("product_id", "-effective_date", "-id"):
+    # A 0.00 cell on Fuel Rates means "no price that day" for that product -
+    # skipped, so the price before it (still in force) is used instead.
+    for fuel_rate in rate_fuel.pso_fuel_prices().filter(fuel_price__gt=0).order_by(
+        "product_id", "-effective_date", "-id"
+    ):
         fuel_history.setdefault(fuel_rate.product_id, []).append({
             "iso": f"{fuel_rate.effective_date:%Y-%m-%d}",
             "price": str(fuel_rate.fuel_price),
