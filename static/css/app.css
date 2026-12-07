@@ -1220,3 +1220,8 @@ span.flatpickr-weekday:nth-child(7n) { color: var(--danger); }
     .app-tabs { padding: 6px 0.75rem 0; margin-bottom: -0.5rem; }
     .app-tab { flex-basis: 140px; }
 }
+
+/* Client Rates filter: "from  to" dates on one line */
+.rate-date-range { display: flex; align-items: center; gap: .4rem; flex-wrap: nowrap; }
+.rate-date-range .datepicker-wrapper { width: 140px; flex: 0 0 140px; }
+.rate-date-range input.form-control { font-size: .875rem; padding-top: .25rem; padding-bottom: .25rem; }
