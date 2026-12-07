@@ -27,22 +27,22 @@
             <form method="get" class="row g-3 align-items-end">
                 <div class="col-md-2 col-sm-6">
                     <label class="form-label small fw-semibold text-muted">Start Date</label>
-                    <input type="date" name="start_date" value="{{ filters.start_date }}" class="form-control form-control-sm rounded-3">
+                    <input type="text" name="start_date" value="{{ filters.start_date }}" class="form-control form-control-sm rounded-3 datepicker" data-no-default="1" autocomplete="off">
                 </div>
                 <div class="col-md-2 col-sm-6">
                     <label class="form-label small fw-semibold text-muted">End Date</label>
-                    <input type="date" name="end_date" value="{{ filters.end_date }}" class="form-control form-control-sm rounded-3">
+                    <input type="text" name="end_date" value="{{ filters.end_date }}" class="form-control form-control-sm rounded-3 datepicker" data-no-default="1" autocomplete="off">
                 </div>
                 <div class="col-md-3 col-sm-6">
                     <label class="form-label small fw-semibold text-muted">Client</label>
-                    <select name="client" class="form-select form-select-sm rounded-3">
+                    <select name="client" class="form-select form-select-sm rounded-3 searchable-select">
                         <option value="">-- All Clients --</option>
                         {% for c in clients %}<option value="{{ c.id }}" {% if filters.client == c.id|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
                     </select>
                 </div>
                 <div class="col-md-2 col-sm-6">
                     <label class="form-label small fw-semibold text-muted">Vehicle</label>
-                    <select name="vehicle" class="form-select form-select-sm rounded-3">
+                    <select name="vehicle" class="form-select form-select-sm rounded-3 searchable-select">
                         <option value="">-- All Vehicles --</option>
                         {% for v in vehicles %}<option value="{{ v.id }}" {% if filters.vehicle == v.id|stringformat:"s" %}selected{% endif %}>{{ v.vehicle_number }}</option>{% endfor %}
                     </select>
@@ -181,6 +181,26 @@
     </div>
 </div>
 
+<script>
+// Typing "sun" in Client/Vehicle and pressing Apply uses the single best match
+// (so you don't have to click the exact suggestion first).
+document.addEventListener('DOMContentLoaded', function () {
+    var form = document.querySelector('form.row.g-3');
+    if (!form) return;
+    form.addEventListener('submit', function () {
+        form.querySelectorAll('select.searchable-select').forEach(function (sel) {
+            var box = sel.previousElementSibling && sel.previousElementSibling.previousElementSibling;
+            if (!box || box.tagName !== 'INPUT') return;
+            var q = box.value.trim().toLowerCase();
+            if (!q) { sel.value = ''; return; }
+            var opts = Array.prototype.slice.call(sel.options).filter(function (o) { return o.value; });
+            if (opts.some(function (o) { return o.textContent.toLowerCase() === q && o.value === sel.value; })) return;
+            var hits = opts.filter(function (o) { return o.textContent.toLowerCase().indexOf(q) > -1; });
+            if (hits.length) sel.value = hits[0].value;
+        });
+    });
+});
+</script>
 <style>
     .mis-card { border-left: 4px solid #0d6efd !important; }
     .mis-card.mis-money { border-left-color: #198754 !important; }
