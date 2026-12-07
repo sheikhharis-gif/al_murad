@@ -55,8 +55,9 @@
                     </div>
                     {% endif %}
                 </div>
-                {% if to_update %}
                 <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <button type="submit" form="applyForm" name="excel" value="1" class="btn btn-success fw-bold px-3"><i class="bi bi-file-earmark-excel me-1"></i>Download Excel</button>
+                {% if to_update %}
                     {# Effective % is editable per rate below; this sets it on every rate at once #}
                     <label class="small fw-semibold text-muted mb-0" for="pctAll">Effective % for all</label>
                     <input type="number" id="pctAll" class="form-control form-control-sm" style="width:90px;" step="0.01" min="0" max="100" placeholder="e.g. 50">
@@ -64,8 +65,8 @@
                     <button type="submit" form="applyForm" class="btn btn-primary fw-bold px-4" onclick="return confirm('Create {{ to_update }} new rate entr{{ to_update|pluralize:"y,ies" }} at {{ price.fuel_price }} effective {{ price.effective_date|date:"j-M-y" }}?')">
                         <i class="bi bi-check2-circle me-1"></i>Confirm &amp; Apply
                     </button>
-                </div>
                 {% endif %}
+                </div>
             </div>
             <form method="post" id="applyForm">
                 {% csrf_token %}

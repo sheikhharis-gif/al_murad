@@ -17,6 +17,7 @@ from decimal import Decimal
 from django.contrib import messages
 from django.db import transaction
 from django.db.models import Q
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
@@ -105,6 +106,52 @@ def _plan(client, price, include_blank, pcts=None):
     return rows
 
 
+def _preview_excel(client, price, rows):
+    """The preview table (with any Effective % typed on the page) as an Excel file."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Fuel price preview"
+    ws["A1"] = f"{client.name} - Apply Fuel Price preview"
+    ws["A1"].font = Font(bold=True, size=13)
+    ws["A2"] = (f"New fuel price: {price.product.name} {price.fuel_price} effective {price.effective_date:%d-%b-%y}"
+                " (preview only - nothing has been changed)")
+    heads = ["Sub-Category", "Route", "Vehicle Type", "Tons", "Current Fuel", "Current Fuel Date", "New Fuel",
+             "Change %", "Effective %", "Current Trip Cost", "New Trip Cost", "Difference", "Status"]
+    ws.append([])
+    ws.append(heads)
+    for c in ws[4]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="ED7D31")
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    num = lambda v: float(v) if v is not None else None
+    for row in rows:
+        b = row["base"]
+        head = [str(b.sub_category or ""), b.route.route_code.upper(), str(b.vehicle_type or ""),
+                num(b.weight_tons), num(row["base_fuel"]), b.effective_date.strftime("%d-%b-%y")]
+        if row["skip"]:
+            ws.append(head + [None, None, None, num(b.updated_trip_cost), None, None, row["skip"] + " - left as is"])
+        else:
+            n = row["new"]
+            ws.append(head + [num(n["updated_fuel_price"]), round(num(n["fuel_price_change_percent"]), 2),
+                              num(row["pct"]), num(b.updated_trip_cost), round(num(n["updated_trip_cost"]), 2),
+                              round(num(row["diff"]), 2), "Will be updated"])
+    for col in (5, 7, 10, 11, 12):
+        for cell in ws[get_column_letter(col)][4:]:
+            cell.number_format = "#,##0.00"
+    for i, w in enumerate([16, 12, 16, 8, 13, 15, 11, 10, 11, 17, 15, 13, 44], 1):
+        ws.column_dimensions[get_column_letter(i)].width = w
+    ws.freeze_panes = "A5"
+    resp = HttpResponse(content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    safe = "".join(ch if ch.isalnum() else "_" for ch in client.name)[:40]
+    resp["Content-Disposition"] = f'attachment; filename="fuel_preview_{safe}_{price.effective_date:%Y%m%d}.xlsx"'
+    wb.save(resp)
+    return resp
+
+
 def client_rate_apply_fuel(request, client_id):
     client = get_object_or_404(Client, id=client_id)
     price = pso_fuel_prices().select_related("product").filter(pk=request.POST.get("price") or request.GET.get("price") or None).first()
@@ -115,6 +162,9 @@ def client_rate_apply_fuel(request, client_id):
         return back
 
     rows = _plan(client, price, include_blank, _pct_overrides(request.POST if request.method == "POST" else request.GET))
+
+    if request.method == "POST" and request.POST.get("excel"):
+        return _preview_excel(client, price, rows)
 
     if request.method == "POST":
         to_create = []
