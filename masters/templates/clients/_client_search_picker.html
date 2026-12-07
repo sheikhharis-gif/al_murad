@@ -31,10 +31,14 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!input) return;
     input.addEventListener('input', function () {
         input.value = input.value.toUpperCase();
-        var q = input.value.trim();
+        // Case-insensitive, and every typed word must appear (any order), so
+        // "metro pharma" finds "Metro Pharma Distribution" however it is stored.
+        var words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        var q = words.join(' ');
         var visibleCount = 0;
         items.forEach(function (item) {
-            var match = !q || item.dataset.name.indexOf(q) > -1;
+            var name = item.dataset.name.toLowerCase();
+            var match = words.every(function (w) { return name.indexOf(w) > -1; });
             item.style.display = match ? '' : 'none';
             if (match) visibleCount++;
         });
