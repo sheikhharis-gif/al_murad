@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import CharField, Prefetch, Value
+from django.db.models import CharField, Count, Prefetch, Value
 from django.db.models.functions import Coalesce
 from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
@@ -548,6 +548,53 @@ def _invoice_list(request):
             if needle in " ".join((inv.invoice_no, inv.client.name, inv.provider_name, inv.display_status,
                                    f"{inv.created_at:%d-%b-%y}", inv.cheque_no, inv.bank_name)).lower()]
     return invoices, sort_by, order, q
+
+
+@login_required
+def invoice_cancel(request):
+    """Invoicing > Cancel Invoice: find live invoices by date / client / number, tick the ones to
+    cancel and confirm once. Cancelling frees their trips so they show on Generate Invoice again."""
+    src = request.POST if request.method == "POST" else request.GET
+    start, end = _parse_date(src.get("start_date")), _parse_date(src.get("end_date"))
+    client_id = src.get("client") if (src.get("client") or "").isdigit() else ""
+    q = (src.get("q") or "").strip()
+
+    invoices = GeneratedInvoice.objects.exclude(status="CANCELLED").select_related("client").annotate(n_trips=Count("trips"))
+    if start:
+        invoices = invoices.filter(created_at__date__gte=start)
+    if end:
+        invoices = invoices.filter(created_at__date__lte=end)
+    if client_id:
+        invoices = invoices.filter(client_id=client_id)
+    if q:
+        invoices = invoices.filter(invoice_no__icontains=q)
+
+    keep = {k: v for k, v in (("start_date", start.isoformat() if start else ""), ("end_date", end.isoformat() if end else ""),
+                              ("client", client_id), ("q", q)) if v}
+    back = f"{reverse('invoice_cancel')}?{urlencode(keep)}" if keep else reverse("invoice_cancel")
+
+    if request.method == "POST":
+        ids = [i for i in request.POST.getlist("invoice") if i.isdigit()]
+        if not ids:
+            messages.error(request, "Tick at least one invoice to cancel.")
+        elif (request.POST.get("confirm") or "").strip().upper() != "CANCEL":
+            messages.error(request, "Not cancelled - type CANCEL in the box to confirm.")
+        else:
+            # Only invoices that are in the filtered (visible) list can be cancelled from here.
+            chosen = list(invoices.filter(pk__in=ids))
+            trip_count = sum(inv.n_trips for inv in chosen)
+            GeneratedInvoice.objects.filter(pk__in=[inv.pk for inv in chosen]).update(status="CANCELLED")
+            if chosen:
+                messages.success(request, f"Cancelled {len(chosen)} invoice(s) ({', '.join(i.invoice_no for i in chosen)}). "
+                                          f"Their {trip_count} trip(s) can be invoiced again.")
+        return redirect(back)
+
+    return render(request, "operations/invoice_cancel.html", {
+        "invoices": invoices.order_by("-created_at", "-id"),
+        "clients": Client.objects.order_by("name"),
+        "start_date": start.isoformat() if start else "", "end_date": end.isoformat() if end else "",
+        "client_id": client_id, "q": q,
+    })
 
 
 @login_required

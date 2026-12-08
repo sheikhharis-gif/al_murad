@@ -27,6 +27,7 @@ urlpatterns = [
     path("reports/invoice/trip/<int:trip_id>/rate/", invoice.invoice_trip_rate, name="invoice_trip_rate"),
     path("reports/invoice/pdf/", invoice.invoice_generate_pdf, name="invoice_generate_pdf"),
     path("reports/invoice/status/", invoice.invoice_status, name="invoice_status"),
+    path("reports/invoice/cancel/", invoice.invoice_cancel, name="invoice_cancel"),
     path("reports/invoice/status/excel/", invoice.invoice_status_excel, name="invoice_status_excel"),
     path("reports/invoice/status/<int:invoice_id>/update/", invoice.invoice_status_update, name="invoice_status_update"),
     path("reports/invoice/status/<int:invoice_id>/payment/", invoice.invoice_payment_update, name="invoice_payment_update"),

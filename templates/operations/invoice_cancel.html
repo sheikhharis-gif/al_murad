@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block content %}
+<div class="container-fluid py-4">
+
+    <div class="mb-4">
+        <h3 class="fw-bold text-dark mb-1"><i class="bi bi-x-octagon text-danger me-2"></i>Cancel Invoice</h3>
+        <p class="text-muted small mb-0">Pick the invoice date range (and client), tick the invoices to cancel, type <b>CANCEL</b> and confirm.
+            A cancelled invoice is closed for good, and its trips are <b>unlocked</b> - they show up again on Generate Invoice so you can bill them afresh.</p>
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-4 mb-3">
+        <div class="card-body p-3">
+            <form method="get" class="row g-2 align-items-end">
+                <div class="col-lg-2 col-sm-6">
+                    <label class="form-label small fw-semibold text-muted mb-1">Invoice Date from</label>
+                    <input type="text" name="start_date" value="{{ start_date }}" class="form-control form-control-sm datepicker" data-no-default="1" autocomplete="off">
+                </div>
+                <div class="col-lg-2 col-sm-6">
+                    <label class="form-label small fw-semibold text-muted mb-1">to</label>
+                    <input type="text" name="end_date" value="{{ end_date }}" class="form-control form-control-sm datepicker" data-no-default="1" autocomplete="off">
+                </div>
+                <div class="col-lg-3 col-sm-6">
+                    <label class="form-label small fw-semibold text-muted mb-1">Client</label>
+                    <select name="client" class="form-select form-select-sm searchable-select">
+                        <option value="">-- All Clients --</option>
+                        {% for c in clients %}<option value="{{ c.id }}" {% if client_id == c.id|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-lg-3 col-sm-6">
+                    <label class="form-label small fw-semibold text-muted mb-1">Invoice #</label>
+                    <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="e.g. 2026-12-002" autocomplete="off">
+                </div>
+                <div class="col-lg-2 col-sm-12 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary btn-sm fw-bold flex-fill">Show</button>
+                    <a href="{% url 'invoice_cancel' %}" class="btn btn-light btn-sm border">Clear</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <form method="post" id="cancelForm">
+        {% csrf_token %}
+        <input type="hidden" name="start_date" value="{{ start_date }}">
+        <input type="hidden" name="end_date" value="{{ end_date }}">
+        <input type="hidden" name="client" value="{{ client_id }}">
+        <input type="hidden" name="q" value="{{ q }}">
+
+        <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+            <div class="card-header bg-white border-0 py-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom">
+                <h5 class="fw-bold mb-0 text-dark">Live invoices <span class="text-muted small fw-normal">({{ invoices|length }} shown, already cancelled ones are left out)</span></h5>
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <span class="small text-muted"><span id="pickedCount">0</span> ticked</span>
+                    <input type="text" name="confirm" id="cancelConfirm" class="form-control form-control-sm" style="width:130px;" placeholder="Type CANCEL" autocomplete="off">
+                    <button type="submit" id="cancelGo" class="btn btn-danger btn-sm fw-bold px-3" disabled>
+                        <i class="bi bi-x-octagon me-1"></i>Cancel selected
+                    </button>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 small">
+                    <thead class="bg-light text-muted text-uppercase">
+                        <tr>
+                            <th class="ps-3" style="width:40px;"><input type="checkbox" class="form-check-input" id="pickAll" title="Tick all shown"></th>
+                            <th>Invoice #</th><th>Date</th><th>Client</th>
+                            <th class="text-center">Trips</th><th class="text-end">Grand Total</th><th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for inv in invoices %}
+                        <tr>
+                            <td class="ps-3"><input type="checkbox" class="form-check-input pick" name="invoice" value="{{ inv.id }}"></td>
+                            <td class="fw-bold">{{ inv.invoice_no }}</td>
+                            <td>{{ inv.created_at|date:"d-M-y" }}</td>
+                            <td>{{ inv.client.name }}</td>
+                            <td class="text-center">{{ inv.n_trips }}</td>
+                            <td class="text-end fw-bold">{{ inv.grand_total|floatformat:0|intcomma }}</td>
+                            <td>{{ inv.display_status }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="7" class="text-center text-muted py-4">No live invoices for these filters.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </form>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var picks = Array.prototype.slice.call(document.querySelectorAll('.pick'));
+    var all = document.getElementById('pickAll'), count = document.getElementById('pickedCount');
+    var go = document.getElementById('cancelGo'), conf = document.getElementById('cancelConfirm');
+    function refresh() {
+        var n = picks.filter(function (p) { return p.checked; }).length;
+        count.textContent = n;
+        go.disabled = !(n && conf.value.trim().toUpperCase() === 'CANCEL');
+        all.checked = n > 0 && n === picks.length;
+    }
+    all.addEventListener('change', function () { picks.forEach(function (p) { p.checked = all.checked; }); refresh(); });
+    picks.forEach(function (p) { p.addEventListener('change', refresh); });
+    conf.addEventListener('input', refresh);
+    document.getElementById('cancelForm').addEventListener('submit', function (e) {
+        var n = picks.filter(function (p) { return p.checked; }).length;
+        if (!confirm('Cancel ' + n + ' invoice(s)? Their trips will be unlocked. This cannot be undone.')) e.preventDefault();
+    });
+});
+</script>
+{% endblock %}
