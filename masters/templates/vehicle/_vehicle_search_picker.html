@@ -41,6 +41,24 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         notFound.classList.toggle('d-none', !(q && visibleCount === 0));
     });
+
+    // Keyboard: Down / Up arrows move through the matching names, Enter opens the
+    // highlighted one (or the first match if none is highlighted yet).
+    var active = -1;
+    function visibleItems() { return items.filter(function (i) { return i.style.display !== 'none'; }); }
+    function setActive(list, idx) {
+        items.forEach(function (i) { i.classList.remove('active'); });
+        active = idx;
+        if (idx >= 0 && list[idx]) { list[idx].classList.add('active'); list[idx].scrollIntoView({ block: 'nearest' }); }
+    }
+    input.addEventListener('input', function () { setActive([], -1); });
+    input.addEventListener('keydown', function (e) {
+        var list = visibleItems();
+        if (!list.length) return;
+        if (e.key === 'ArrowDown') { e.preventDefault(); setActive(list, active < list.length - 1 ? active + 1 : 0); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(list, active > 0 ? active - 1 : list.length - 1); }
+        else if (e.key === 'Enter') { e.preventDefault(); (list[active] || list[0]).click(); }
+    });
     input.focus();
 });
 </script>
