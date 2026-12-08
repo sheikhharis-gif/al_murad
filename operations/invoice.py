@@ -270,6 +270,23 @@ def _compute_tax(trips, tax_enabled, tax_mode, tax_rates, breakdown_by="city"):
         return subtotal, Decimal(0), []
 
     rates = {k: _d(v) for k, v in tax_rates.items()}
+
+    # Tax charged in ONE province only: the whole invoice amount is taxed there,
+    # whichever cities the trips start or end in, and no other province / city
+    # appears on the invoice at all.
+    taxed = [code for code, _ in TAX_PROVINCES if rates.get(code, Decimal(0)) > 0]
+    if len(taxed) == 1:
+        code = taxed[0]
+        rate = rates[code]
+        tax = (subtotal * rate / 100).quantize(Decimal("0.01"))
+        label = TAX_PROVINCE_LABELS[code]
+        if breakdown_by == "province":
+            breakdown = [(lab, rate if c == code else Decimal(0), subtotal if c == code else Decimal(0),
+                          tax if c == code else Decimal(0)) for c, lab in TAX_PROVINCES]
+        else:
+            breakdown = [(label, rate, subtotal, tax)]
+        return subtotal, tax, breakdown
+
     city_bases = {}
     city_info = {}
     for t in trips:
