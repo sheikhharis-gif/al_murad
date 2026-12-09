@@ -773,8 +773,8 @@
 </script>
 {% endif %}
 
-<div class="modal fade" id="rateEditModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+<div class="modal fade compact-scroll-modal" id="rateEditModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 440px;">
         <div class="modal-content rounded-4">
             <form method="post" id="rateEditForm" action="">
                 {% csrf_token %}
@@ -859,9 +859,18 @@
     </div>
 </div>
 
+<style>
+    /* Edit-entry windows: smaller, and the middle part scrolls so Save / Cancel always stay in view */
+    .compact-scroll-modal .modal-content > form { display: flex; flex-direction: column; max-height: 88vh; }
+    .compact-scroll-modal .modal-body { overflow-y: auto; flex: 1 1 auto; min-height: 0; padding-top: .5rem; }
+    .compact-scroll-modal .modal-header, .compact-scroll-modal .modal-footer { flex: 0 0 auto; padding-top: .6rem; padding-bottom: .6rem; }
+    .compact-scroll-modal .form-label { margin-bottom: .15rem; }
+    .compact-scroll-modal .form-control, .compact-scroll-modal .form-select { padding: .25rem .5rem; font-size: .875rem; }
+    .compact-scroll-modal .modal-body .mb-2 { margin-bottom: .5rem !important; }
+</style>
 <!-- Edit Dedicated Rate Modal -->
-<div class="modal fade" id="dedicatedEditModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+<div class="modal fade compact-scroll-modal" id="dedicatedEditModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 440px;">
         <div class="modal-content rounded-4">
             <form method="post" id="dedicatedEditForm" action="">
                 {% csrf_token %}
