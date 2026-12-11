@@ -1226,7 +1226,7 @@ def client_rates(request, client_id):
             rate.client = client
             rate.save()
             messages.success(request, "Rate entry added successfully.")
-            return redirect("client_rates", client_id=client.id)
+            return redirect(f"{reverse('client_rates', args=[client.id])}#rate-entry-form")
     else:
         form = ClientRateForm(client=client)
 
