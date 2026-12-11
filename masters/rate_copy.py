@@ -91,30 +91,31 @@ def _sub_id(value):
     return None if value == "default" else int(value)
 
 
-def _latest_by_type_key(rates):
-    """Latest entry per (vehicle type, route, fuel product, weight) - rates ordered newest first."""
-    latest = {}
-    for r in rates:
-        latest.setdefault((r.vehicle_type_id, r.route_id, r.fuel_product_id, r.weight_tons), r)
-    return latest
+def _type_rate_revision_key(rate):
+    """Unique copied revision, including the effective date and rate type."""
+    return (
+        rate.vehicle_type_id, rate.route_id, rate.rate_type,
+        rate.fuel_product_id, rate.weight_tons, rate.effective_date,
+    )
 
 
 def copy_subcategory_rates(client, source_sub_id, target_sub_ids):
-    """Copies every latest rate of one sub-category onto others, as-is. Returns (copied, skipped)."""
-    by_sub = lambda sid: ClientRate.objects.filter(client=client, sub_category_id=sid).order_by("-effective_date", "-id")
-    source = _latest_by_type_key(by_sub(source_sub_id))
+    """Copies the full rate history of one sub-category onto others, as-is."""
+    by_sub = lambda sid: ClientRate.objects.filter(client=client, sub_category_id=sid)
+    source = list(by_sub(source_sub_id).order_by("effective_date", "id"))
     to_create, skipped = [], 0
     for target in target_sub_ids:
-        existing = _latest_by_type_key(by_sub(target))
-        for key, rate in source.items():
-            current = existing.get(key)
-            if current and current.effective_date >= rate.effective_date:
+        existing = {_type_rate_revision_key(rate) for rate in by_sub(target)}
+        for rate in source:
+            key = _type_rate_revision_key(rate)
+            if key in existing:
                 skipped += 1
                 continue
             copy = ClientRate(client=client, sub_category_id=target)
             for field in SUBCAT_COPY_FIELDS:
                 setattr(copy, field, getattr(rate, field))
             to_create.append(copy)
+            existing.add(key)
     ClientRate.objects.bulk_create(to_create)   # as-is: no re-basing in ClientRate.save()
     from operations.models import refresh_trip_freight
     for key in {(c.client_id, c.route_id, c.vehicle_type_id, c.weight_tons, c.sub_category_id) for c in to_create}:
@@ -137,10 +138,10 @@ def client_rate_copy_subcategory(request, client_id):
     copied, skipped = copy_subcategory_rates(client, _sub_id(source), [_sub_id(t) for t in targets])
     to_names = ", ".join(names[t] for t in targets)
     if copied:
-        messages.success(request, f"Copied {copied} rate(s) from {names[source]} to {to_names}."
-                         + (f" {skipped} already up to date, left as is." if skipped else ""))
+        messages.success(request, f"Copied {copied} rate revision(s) from {names[source]} to {to_names}."
+                         + (f" {skipped} matching revision(s) already existed, left as is." if skipped else ""))
     elif skipped:
-        messages.info(request, f"Nothing to copy - {to_names} already has the latest {names[source]} rates.")
+        messages.info(request, f"Nothing to copy - {to_names} already has all matching rate revisions from {names[source]}.")
     else:
         messages.warning(request, f"{names[source]} has no rates to copy.")
     return redirect("client_rates", client_id=client.id)

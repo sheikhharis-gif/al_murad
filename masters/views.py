@@ -1291,8 +1291,7 @@ def client_rates(request, client_id):
         "all_vehicle_types": VehicleType.objects.order_by("name"),
         # Copy Sub-Category Rates window: client default + each sub-category, with its rate count
         "subcat_copy_choices": [
-            (value, name, len({(r.vehicle_type_id, r.route_id, r.fuel_product_id, r.weight_tons)
-                               for r in rates if r.sub_category_id == sid}))
+            (value, name, sum(1 for r in rates if r.sub_category_id == sid))
             for value, name, sid in [("default", "Client default (no sub-category)", None)]
             + [(str(sc.pk), sc.name, sc.pk) for sc in ClientSubCategory.objects.filter(client=client).order_by("name")]
         ] if client.has_sub_categories else [],

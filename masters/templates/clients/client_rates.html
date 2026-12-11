@@ -728,15 +728,14 @@
                 </div>
                 <div class="modal-body">
                     <p class="small text-muted mb-3">
-                        Copies the <b>latest</b> rate of every route, vehicle type &amp; tonnage from one sub-category to others, exactly as it is.
-                        Ones that already have the same or a newer rate are left alone, so copying twice never duplicates.
-                        <b>After revising the source rates, copy again</b> to bring the new rates across.
+                        Copies <b>all effective-date rate entries</b> for every route, vehicle type &amp; tonnage from one sub-category to others, exactly as saved.
+                        Existing matching entries are skipped, so you can copy again to bring over missing older or newer dates without duplicates.
                     </p>
                     <label class="form-label small fw-bold">Copy FROM</label>
                     <select name="from_sub" class="form-select mb-3" id="subcatCopyFrom" required>
                         <option value="">--- Select sub-category ---</option>
                         {% for value, name, count in subcat_copy_choices %}
-                        <option value="{{ value }}" {% if not count %}disabled{% endif %}>{{ name }} ({{ count }} rate{{ count|pluralize }})</option>
+                        <option value="{{ value }}" {% if not count %}disabled{% endif %}>{{ name }} ({{ count }} rate revision{{ count|pluralize }})</option>
                         {% endfor %}
                     </select>
                     <label class="form-label small fw-bold">Copy TO <span class="text-muted fw-normal">(tick one or more)</span></label>
@@ -744,7 +743,7 @@
                         {% for value, name, count in subcat_copy_choices %}
                         <div class="form-check subcat-copy-to" data-value="{{ value }}">
                             <input class="form-check-input" type="checkbox" name="to_subs" value="{{ value }}" id="subcatTo{{ value }}">
-                            <label class="form-check-label small" for="subcatTo{{ value }}">{{ name }}</label>
+                            <label class="form-check-label small" for="subcatTo{{ value }}">{{ name }} ({{ count }} revision{{ count|pluralize }})</label>
                         </div>
                         {% endfor %}
                     </div>
