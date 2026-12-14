@@ -339,7 +339,7 @@
     </div>
 
     <!-- Expense -->
-    <div class="card border-0 shadow-sm rounded-4 mb-4">
+    <div id="expense-section" class="card border-0 shadow-sm rounded-4 mb-4">
         <div class="card-header bg-white border-0 pt-3 px-3">
             <h5 class="fw-bold mb-0 text-primary">Expense</h5>
         </div>
@@ -410,7 +410,7 @@
 
     <!-- Fuel (own vehicles only - a rental vehicle's fuel is the supplier's) -->
     {% if not job.is_rental %}
-    <div class="card border-0 shadow-sm rounded-4 mb-4">
+    <div id="fuel-section" class="card border-0 shadow-sm rounded-4 mb-4">
         <div class="card-header bg-white border-0 pt-3 px-3">
             <h5 class="fw-bold mb-0 text-primary">Fuel</h5>
         </div>
@@ -1228,6 +1228,34 @@
                     });
                 });
             });
+        })();
+
+        // Remember the last visible Job Sheet position across internal tabs,
+        // browser refreshes and opening another tab for reference data.
+        (function () {
+            var key = 'jobview:' + location.pathname;
+            var save = function () {
+                try { localStorage.setItem(key, JSON.stringify({ y: window.pageYOffset })); } catch (err) { /* storage blocked */ }
+            };
+            var timer;
+            window.addEventListener('scroll', function () {
+                clearTimeout(timer);
+                timer = setTimeout(save, 120);
+            }, { passive: true });
+            window.addEventListener('pagehide', save);
+            var shouldRestore = !window.location.hash && !{{ focus_trip_date|default:False|yesno:"true,false" }} && !{{ focus_trip_section|default:False|yesno:"true,false" }};
+            if (shouldRestore) {
+                window.addEventListener('load', function () {
+                    var restore = function () {
+                        var raw;
+                        try { raw = JSON.parse(localStorage.getItem(key) || ''); } catch (err) { raw = null; }
+                        if (raw && typeof raw.y === 'number') window.scrollTo(0, raw.y);
+                    };
+                    restore();
+                    setTimeout(restore, 180);
+                    setTimeout(restore, 650);
+                });
+            }
         })();
     });
 </script>
