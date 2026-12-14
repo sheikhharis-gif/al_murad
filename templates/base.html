@@ -319,7 +319,16 @@
     document.addEventListener('DOMContentLoaded', function () {
         var el = document.getElementById('copyNumbersModal');
         if (!el) return;
-        var modal = new bootstrap.Modal(el);
+        var restoreTripPosition = function () {
+            var target = document.getElementById('next-trip') || document.getElementById('trips-section');
+            if (!target) return;
+            var nav = document.querySelector('.app-navbar');
+            var offset = (nav ? nav.offsetHeight : 0) + 16;
+            window.scrollTo({ top: target.getBoundingClientRect().top + window.pageYOffset - offset });
+        };
+        // The generated-number modal must not steal focus and jump the job
+        // sheet back to the top.  The next trip stays visible behind it.
+        var modal = new bootstrap.Modal(el, { focus: false });
         modal.show();
         el.querySelectorAll('.copy-numbers-btn').forEach(function (btn) {
             var box = btn.parentNode.querySelector('textarea');
@@ -332,7 +341,9 @@
         });
         el.addEventListener('shown.bs.modal', function () {
             var first = el.querySelector('textarea'); if (first) { first.focus(); first.select(); }
+            requestAnimationFrame(function () { setTimeout(restoreTripPosition, 80); });
         });
+        el.addEventListener('hidden.bs.modal', restoreTripPosition);
     });
 </script>
 {% endif %}
