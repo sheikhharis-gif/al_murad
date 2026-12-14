@@ -310,11 +310,11 @@ def job_edit(request, job_id):
                 if new_nos:
                     request.session["copy_numbers"] = [{"label": "Trip #", "numbers": new_nos}]
                 # Saved from a trip's own Save button -> come back to that trip
-                anchor = request.POST.get("save_trips", "")
                 url = reverse("job_edit", kwargs={"job_id": job.job_number})
-                # A newly-created trip has no database id yet.  Continue at
-                # the blank next-trip row instead of returning to Job Summary.
-                return redirect(url + (f"#trip-{anchor}" if anchor.isdigit() else "#next-trip"))
+                # Always return to the Trips section after saving.  This keeps
+                # the next-trip form visible regardless of how many trips the
+                # job already contains; Job Summary is never an implicit stop.
+                return redirect(url + "#trips-section")
             # Re-show the page with the submitted values and the errors on each
             # trip (redirecting here used to throw the errors away, so a failed
             # save looked like nothing happened).
