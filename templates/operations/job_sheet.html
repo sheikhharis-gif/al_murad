@@ -141,7 +141,7 @@
                 {% endif %}
                 <div id="trip-formset">
                     {% for tf in trip_formset %}
-                    <div class="trip-block border rounded-4 p-3 mb-3 bg-light" data-locked="{% if tf.instance.pk and trip_formset.lock_existing %}1{% else %}0{% endif %}"{% if tf.instance.pk %} id="trip-{{ tf.instance.pk }}"{% endif %}>
+                    <div class="trip-block border rounded-4 p-3 mb-3 bg-light" data-locked="{% if tf.instance.pk and trip_formset.lock_existing %}1{% else %}0{% endif %}"{% if tf.instance.pk %} id="trip-{{ tf.instance.pk }}"{% elif forloop.last %} id="next-trip"{% endif %}>
                         {% for hidden in tf.hidden_fields %}{{ hidden }}{% endfor %}
                         {% if tf.instance.pk %}
                         <div class="d-flex justify-content-between align-items-center mb-2">
@@ -1075,7 +1075,7 @@
                 var nav = document.querySelector('.app-navbar');
                 window.scrollTo({ top: firstError.getBoundingClientRect().top + window.pageYOffset - (nav ? nav.offsetHeight : 0) - 16 });
             });
-        } else if (/^#trip-\d+$/.test(window.location.hash)) {
+        } else if (/^#(?:trip-\d+|next-trip)$/.test(window.location.hash)) {
             window.addEventListener('load', function () {
                 setTimeout(function () {
                     var target = document.querySelector(window.location.hash);

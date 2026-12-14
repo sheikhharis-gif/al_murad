@@ -312,7 +312,9 @@ def job_edit(request, job_id):
                 # Saved from a trip's own Save button -> come back to that trip
                 anchor = request.POST.get("save_trips", "")
                 url = reverse("job_edit", kwargs={"job_id": job.job_number})
-                return redirect(url + (f"#trip-{anchor}" if anchor.isdigit() else ""))
+                # A newly-created trip has no database id yet.  Continue at
+                # the blank next-trip row instead of returning to Job Summary.
+                return redirect(url + (f"#trip-{anchor}" if anchor.isdigit() else "#next-trip"))
             # Re-show the page with the submitted values and the errors on each
             # trip (redirecting here used to throw the errors away, so a failed
             # save looked like nothing happened).
