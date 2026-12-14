@@ -1070,7 +1070,17 @@
                 firstDate.scrollIntoView({ behavior: 'smooth', block: 'center' });
             });
         }
-        if (firstError) {
+        if ({{ focus_trip_section|default:False|yesno:"true,false" }}) {
+            window.addEventListener('load', function () {
+                setTimeout(function () {
+                    var target = firstError || document.getElementById('trips-section');
+                    if (!target) return;
+                    var nav = document.querySelector('.app-navbar');
+                    var offset = (nav ? nav.offsetHeight : 0) + 16;
+                    window.scrollTo({ top: target.getBoundingClientRect().top + window.pageYOffset - offset, behavior: 'smooth' });
+                }, 60);
+            });
+        } else if (firstError) {
             window.addEventListener('load', function () {
                 var nav = document.querySelector('.app-navbar');
                 window.scrollTo({ top: firstError.getBoundingClientRect().top + window.pageYOffset - (nav ? nav.offsetHeight : 0) - 16 });

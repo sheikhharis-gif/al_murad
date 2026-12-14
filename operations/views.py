@@ -328,6 +328,7 @@ def job_edit(request, job_id):
                 "rate_tonnages_json": _rate_tonnages_json(),
                 "rate_costs_json": _rate_costs_json(),
                 "fuel_prices_json": _fuel_prices_json(),
+                "focus_trip_section": True,
             })
 
         if "save_expense" in request.POST:
