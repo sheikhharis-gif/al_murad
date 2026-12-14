@@ -1159,7 +1159,12 @@
         // a new tab, a refresh - and come back as they were until you Save or change them yourself.
         (function () {
             var SKIP = /(csrfmiddlewaretoken|TOTAL_FORMS|INITIAL_FORMS|MIN_NUM_FORMS|MAX_NUM_FORMS|-id$|-job$)/;
-            var parts = [['save_expense', 'expense'], ['save_fuel', 'fuel']];
+            var parts = [
+                ['save_job', 'job'],
+                ['save_trips', 'trips'],
+                ['save_expense', 'expense'],
+                ['save_fuel', 'fuel'],
+            ];
             function store(op, key, val) {
                 try {
                     if (op === 'get') return window.localStorage.getItem(key);
@@ -1178,20 +1183,36 @@
                     });
                 }
                 function save() {
-                    var o = { rows: form.querySelectorAll('.fuel-row').length, v: {} };
+                    var o = {
+                        rows: form.querySelectorAll('.trip-block').length || form.querySelectorAll('.fuel-row').length,
+                        v: {},
+                    };
                     fields().forEach(function (e) { o.v[e.name] = e.type === 'checkbox' ? e.checked : e.value; });
                     store('set', key, JSON.stringify(o));
                 }
                 form.addEventListener('input', save);
                 form.addEventListener('change', save);
                 form.addEventListener('click', function (e) { if (e.target.closest('#add-fuel-row')) setTimeout(save, 120); });
-                form.addEventListener('submit', function () { store('del', key); });
+                // Keep the draft through the POST.  A validation error re-renders
+                // this page, so clearing here would lose the user's work.
+                form.addEventListener('submit', save);
+                var successMessage = (document.querySelector('main.content-area > .alert.alert-success') || {}).textContent || '';
+                var savedSuccessfully = (
+                    (pt[1] === 'job' && /Saved - job details updated/.test(successMessage)) ||
+                    (pt[1] === 'trips' && /Saved - trips updated/.test(successMessage)) ||
+                    (pt[1] === 'expense' && /Saved - expense updated/.test(successMessage)) ||
+                    (pt[1] === 'fuel' && /Saved - fuel entries updated/.test(successMessage))
+                );
+                if (savedSuccessfully) store('del', key);
                 var raw = store('get', key), d = null;
                 try { d = raw ? JSON.parse(raw) : null; } catch (err) { d = null; }
                 if (!d) return;
                 window.addEventListener('load', function () {
-                    var add = document.getElementById('add-fuel-row');
-                    for (var n = 0; pt[1] === 'fuel' && add && form.querySelectorAll('.fuel-row').length < d.rows && n < 50; n++) add.click();
+                    var add = pt[1] === 'trips'
+                        ? document.getElementById('add-trip-row')
+                        : document.getElementById('add-fuel-row');
+                    var rowSelector = pt[1] === 'trips' ? '.trip-block' : '.fuel-row';
+                    for (var n = 0; (pt[1] === 'trips' || pt[1] === 'fuel') && add && form.querySelectorAll(rowSelector).length < d.rows && n < 50; n++) add.click();
                     fields().forEach(function (e) {
                         if (!(e.name in d.v)) return;
                         var v = d.v[e.name];
