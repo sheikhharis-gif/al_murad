@@ -76,21 +76,12 @@ BRAND["upper"] = BRAND["name"].upper()
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = False
-ALLOWED_HOSTS = [
-    'harisuddin.pythonanywhere.com',
-    'al-murad.originsolutions.com',
-    'www.al-murad.originsolutions.com',
-    '127.0.0.1',
-    'localhost',
-]
+ALLOWED_HOSTS = ['harisuddin.pythonanywhere.com', 'al-murad.originsolutions.com', 'www.al-murad.originsolutions.com', '127.0.0.1', 'localhost']
 
 # The production site submits forms over HTTPS from the custom domain.
 # Without this, Django rejects POSTs with a CSRF/Bad Request response even
 # when the login page itself was opened successfully.
-CSRF_TRUSTED_ORIGINS = [
-    'https://al-murad.originsolutions.com',
-    'https://www.al-murad.originsolutions.com',
-]
+CSRF_TRUSTED_ORIGINS = ['https://al-murad.originsolutions.com', 'https://www.al-murad.originsolutions.com']
 
 
 # Application definition
