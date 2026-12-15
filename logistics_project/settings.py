@@ -23,6 +23,49 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 ON_HOSTING = Path("/data").is_dir()
 
 
+def _active_database_path():
+    """Use the persistent hosting database without overwriting any data.
+
+    Older deployments kept db.sqlite3 beside the code. On the first startup
+    after this fix, copy that database to /data using SQLite's online backup
+    API, then atomically claim the destination only if another worker has not
+    already created it. An existing /data database is never overwritten.
+    """
+    legacy = BASE_DIR / "db.sqlite3"
+    if not ON_HOSTING:
+        return legacy
+
+    persistent = Path("/data/db.sqlite3")
+    if persistent.exists() and persistent.stat().st_size > 0:
+        return persistent
+    if not legacy.exists() or legacy.stat().st_size == 0:
+        return persistent
+
+    import sqlite3
+
+    tmp = persistent.with_name(f"{persistent.name}.{os.getpid()}.tmp")
+    src = sqlite3.connect(str(legacy), timeout=60)
+    dst = sqlite3.connect(str(tmp), timeout=60)
+    try:
+        src.backup(dst)
+        valid = dst.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    finally:
+        dst.close()
+        src.close()
+    if valid:
+        try:
+            # Hard-link claim is atomic and cannot overwrite a newer database.
+            os.link(tmp, persistent)
+        except FileExistsError:
+            pass
+    if tmp.exists():
+        tmp.unlink()
+    return persistent
+
+
+DATABASE_PATH = _active_database_path()
+
+
 def _load_secret_key():
     """SECRET_KEY from the environment, else from a key file that is created
     once with a random value and never committed. The old key was in the
@@ -147,7 +190,7 @@ WSGI_APPLICATION = "logistics_project.wsgi.application"
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'NAME': DATABASE_PATH,
         # SQLite only allows one writer at a time. The live site's own
         # requests can briefly hold that lock, and Django's default 5s wait
         # is too short once anything else (a bulk import command, etc.) is

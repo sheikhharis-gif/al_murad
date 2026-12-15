@@ -19,6 +19,9 @@ max_requests_jitter = 200
 # worker restarts) checks every hour and, once per Pakistan day, copies the
 # live database to /data/backups/db-YYYY-MM-DD.sqlite3 using SQLite's online
 # backup API (safe while people are saving). The newest KEEP_DAYS are kept.
+# settings.py ensures the first hosting startup safely copies any legacy
+# database to /data before Django serves requests. Keep backups on that same
+# active persistent path.
 DB_PATH = "/data/db.sqlite3"
 BACKUP_DIR = "/data/backups"
 KEEP_DAYS = 30
