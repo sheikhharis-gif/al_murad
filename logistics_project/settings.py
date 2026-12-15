@@ -83,6 +83,11 @@ ALLOWED_HOSTS = ['harisuddin.pythonanywhere.com', 'al-murad.originsolutions.com'
 # when the login page itself was opened successfully.
 CSRF_TRUSTED_ORIGINS = ['https://al-murad.originsolutions.com', 'https://www.al-murad.originsolutions.com']
 
+# A Job Sheet posts one group of fields for every trip. Large jobs can exceed
+# Django's default 1,000-field request limit, which otherwise appears as a
+# plain Bad Request (400) before the view is reached.
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 10000
+
 
 # Application definition
 
