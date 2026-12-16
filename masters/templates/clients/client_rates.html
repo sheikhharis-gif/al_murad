@@ -274,7 +274,7 @@
                 {% endif %}
                 <div class="row g-2 align-items-end">
                     <div class="col-md-3">
-                        <label class="form-label small fw-bold">Route</label>
+        <label class="form-label small fw-bold">Defined Route</label>
                         {{ form.route }}{{ form.route.errors }}
                     </div>
                     <div class="col-md-2 auto-only">
@@ -365,7 +365,7 @@
                     <thead class="sticky-top">
                         <tr class="text-uppercase">
                             {% if client.has_sub_categories %}<th class="text-center">Sub-Category</th><th class="text-center">Rate Type</th>{% endif %}
-                            <th>Route</th>
+            <th>Defined Route</th>
                             <th class="text-center">Fuel Product</th>
                             <th class="text-center">Current Fuel Price</th>
                             <th class="text-center">Current Rate</th>
@@ -466,7 +466,7 @@
                     {{ dedicated_form.fuel_price }}
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label small fw-bold">Route</label>
+    <label class="form-label small fw-bold">Defined Route</label>
                     {{ dedicated_form.route }}{{ dedicated_form.route.errors }}
                 </div>
                 <div class="col-md-1">
@@ -545,7 +545,7 @@
                             <th class="text-center">Fuel Avg</th>
                             <th class="text-center">Fuel Price</th>
                             <th class="text-center rsr-col">Variable Cost</th>
-                            <th class="text-center">Route</th>
+            <th class="text-center">Defined Route</th>
                             <th class="text-center">Distance Source</th>
                             <th class="text-center">Distance (Km)</th>
                             <th class="text-center">Weight (Tons)</th>
@@ -799,7 +799,7 @@
                     </div>
                     {% endif %}
                     <div class="mb-2">
-                        <label class="form-label small fw-bold">Route</label>
+        <label class="form-label small fw-bold">Defined Route</label>
                         <select name="route" id="editRoute" class="form-select" required>
                             {% for rt in form.route.field.queryset %}
                                             <option value="{{ rt.id }}">{{ rt.route_code|upper }}</option>
@@ -903,7 +903,7 @@
                         <input type="number" step="0.01" name="fuel_price" id="editDedFuelPrice" class="form-control" required>
                     </div>
                     <div class="mb-2">
-                        <label class="form-label small fw-bold">Route</label>
+        <label class="form-label small fw-bold">Defined Route</label>
                         <select name="route" id="editDedRoute" class="form-select" required>
                             {% for rt in dedicated_form.route.field.queryset %}
                                             <option value="{{ rt.id }}">{{ rt.route_code|upper }}</option>

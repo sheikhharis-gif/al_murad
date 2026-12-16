@@ -672,6 +672,7 @@ class ExpenseForm(forms.ModelForm):
 class ClientRateForm(forms.ModelForm):
     class Meta:
         model = ClientRate
+        labels = {"route": "Defined Route"}
         fields = [
             "sub_category", "rate_type", "route", "fuel_product", "current_fuel_price", "current_rate",
             "effective_percent", "updated_fuel_price", "weight_tons", "vehicle_type", "effective_date",
@@ -682,7 +683,7 @@ class ClientRateForm(forms.ModelForm):
             "route": forms.Select(attrs={
                 "class": "form-select dropdown-search-select",
                 "autofocus": "autofocus",
-                "data-placeholder": "Type route code (e.g. KHI)...",
+                "data-placeholder": "Type defined route code (e.g. KHI)...",
             }),
             "fuel_product": forms.Select(attrs={"class": "form-select"}),
             "current_fuel_price": forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
@@ -753,6 +754,7 @@ class ClientRateForm(forms.ModelForm):
 class DedicatedRateForm(forms.ModelForm):
     class Meta:
         model = DedicatedRate
+        labels = {"route": "Defined Route"}
         fields = [
             "vehicle", "fixed_cost", "month", "fuel_avg", "fuel_price",
             "route", "distance_mode", "distance_km", "weight_tons", "vehicle_type", "effective_date",
@@ -769,7 +771,7 @@ class DedicatedRateForm(forms.ModelForm):
             "fuel_price": forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
             "route": forms.Select(attrs={
                 "class": "form-select dropdown-search-select",
-                "data-placeholder": "Type route code (e.g. KHI)...",
+                "data-placeholder": "Type defined route code (e.g. KHI)...",
             }),
             "distance_mode": forms.RadioSelect(),
             "distance_km": forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
@@ -782,7 +784,8 @@ class DedicatedRateForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields["vehicle"].empty_label = "--- Select Vehicle ---"
         self.fields["vehicle"].label_from_instance = lambda obj: obj.vehicle_number
-        self.fields["route"].empty_label = "--- Select Route ---"
+        self.fields["route"].label = "Defined Route"
+        self.fields["route"].empty_label = "--- Select Defined Route ---"
         self.fields["vehicle_type"].empty_label = "--- Select Type ---"
 
 

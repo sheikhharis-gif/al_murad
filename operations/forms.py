@@ -202,6 +202,7 @@ class VehicleSelect(forms.Select):
 class TripForm(forms.ModelForm):
     class Meta:
         model = Trip
+        labels = {"route": "Defined Route"}
         fields = [
             "trip_date", "auto_times", "client", "empty_trip", "sub_category", "bilty_number", "weight", "route", "vehicle_type", "rate_vehicle_type", "rate_weight",
             "reached_at", "departed_at", "arrived_at", "delivered_at",
@@ -227,7 +228,7 @@ class TripForm(forms.ModelForm):
             "route": forms.Select(attrs={
                 "class": "form-select form-select-sm dropdown-search-select",
                 "data-match": "contains", "data-theme": "light",
-                "data-placeholder": "Type route code or city...", "data-empty-text": "No matching route",
+                "data-placeholder": "Type defined route code or city...", "data-empty-text": "No matching defined route",
             }),
             "vehicle_type": forms.Select(attrs={
                 "class": "form-select form-select-sm dropdown-search-select",
@@ -299,7 +300,8 @@ class TripForm(forms.ModelForm):
             rates.setdefault(str(r.client_id), {}).setdefault(str(r.vehicle_type_id), {})[r.zone] = str(r.amount)
         self.fields["stopover_charges"].widget.attrs["data-rates"] = json.dumps(rates)
         self.fields["route"].queryset = Route.objects.all().order_by("route_code")
-        self.fields["route"].empty_label = "--- Select Route ---"
+        self.fields["route"].label = "Defined Route"
+        self.fields["route"].empty_label = "--- Select Defined Route ---"
         self.fields["vehicle_type"].queryset = VehicleType.objects.order_by("name")
         self.fields["vehicle_type"].empty_label = "--- Vehicle Type ---"
         # New trips open with today's date pre-filled (it's still only saved
