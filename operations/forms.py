@@ -15,7 +15,7 @@ from masters.models import (
 
 def defined_route_label(route):
     """Show readable city endpoints while keeping route codes internal."""
-    return f"{route.origin.name.upper()} → {route.destination.name.upper()}"
+    return f"{route.origin.name.upper()}-{route.destination.name.upper()}"
 
 
 class ClientSelect(forms.Select):
