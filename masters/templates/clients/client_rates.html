@@ -16,6 +16,7 @@
                 <input type="date" name="from" class="form-control form-control-sm" style="width: 150px;" title="Effective date from">
                 <label class="small fw-semibold text-muted mb-0">To</label>
                 <input type="date" name="to" class="form-control form-control-sm" style="width: 150px;" title="Effective date to">
+                <input type="hidden" name="dedicated_module" id="dedicatedModuleDownload" value="fixed-monthly">
                 <button type="submit" formaction="{% url 'client_rates_excel' client.id %}" class="btn btn-success px-3 fw-bold">
                     <i class="bi bi-file-earmark-excel me-1"></i>Download Excel
                 </button>
@@ -1192,6 +1193,8 @@ document.querySelectorAll('.dedicated-module-tab').forEach(function (tab) {
             other.setAttribute('aria-selected', active ? 'true' : 'false');
         });
         if (dedicatedModuleSummary) dedicatedModuleSummary.textContent = dedicatedModuleText[tab.dataset.module] || '';
+        var downloadModule = document.getElementById('dedicatedModuleDownload');
+        if (downloadModule) downloadModule.value = tab.dataset.module || 'fixed-monthly';
     });
 });
 

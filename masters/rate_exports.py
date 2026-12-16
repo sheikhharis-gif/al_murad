@@ -1,6 +1,7 @@
 """Client Rates page - Excel and PDF downloads of a client's rate sheet
 (fuel-indexed route rates + dedicated vehicle rates), same columns as on screen."""
 import io
+import calendar
 from datetime import date
 from decimal import Decimal
 
@@ -29,6 +30,11 @@ DEDICATED_HEADERS = [
     "Vehicle ID", "Fixed Cost", "Month", "Fuel Avg", "Fuel Price", "Variable Cost", "Route",
     "Distance Source", "Distance (Km)", "Weight (Tons)", "Vehicle Type", "Effective Date",
 ]
+DEDICATED_MODULES = {
+    "fixed-monthly": "Fixed cost per vehicle per month",
+    "fixed-variable": "Fixed cost per vehicle per month + variable cost per KM",
+    "fixed-fuel": "Fixed cost per vehicle per month + Fuel Average",
+}
 # Values that are percentages (shown with a % sign)
 PERCENT_COLS = {"Effective %", "Fuel Price Change %"}
 
@@ -91,6 +97,41 @@ def _dedicated_rows(client, start=None, end=None):
     ] for r in rates]
 
 
+def _dedicated_report_rows(client, start=None, end=None, module="fixed-monthly"):
+    """Vehicle-wise Dedicated report rows; existing rate records stay untouched."""
+    rates = _in_range(DedicatedRate.objects.filter(client=client), start, end).select_related(
+        "vehicle", "route", "vehicle_type")
+    rows = []
+    for r in rates:
+        fixed = r.fixed_cost or Decimal("0")
+        variable = (r.variable_cost or Decimal("0")) * (r.distance_km or Decimal("0"))
+        total = fixed if module == "fixed-monthly" else fixed + variable
+        location = r.route.origin.name if r.route_id and r.route.origin_id else ""
+        days_in_month = calendar.monthrange(r.month.year, r.month.month)[1] if r.month else 30
+        date_label = (
+            f"01-{days_in_month:02d} {r.month.strftime('%b %Y')}" if r.month else ""
+        )
+        rows.append([
+            r.vehicle.vehicle_number,
+            (r.vehicle_type.name.upper() if r.vehicle_type_id else str(r.vehicle.vehicle_type or "")),
+            date_label,
+            r.weight_tons,
+            location,
+            days_in_month,
+            fixed,
+            "-",
+            "-",
+            total,
+        ])
+    return rows
+
+
+DEDICATED_REPORT_HEADERS = [
+    "Vehicle #", "Vehicle Type", "Date", "Weight (Tons)", "Location",
+    "Duty (Day's)", "Fixed Cost", "O.T", "Gazetted Day Working", "Total Freight",
+]
+
+
 def _filename(client, ext):
     return f'{slugify(client.name) or "client"}-rates-{timezone.localdate():%Y%m%d}.{ext}'
 
@@ -99,6 +140,9 @@ def _filename(client, ext):
 def client_rates_excel(request, client_id):
     client = get_object_or_404(Client, id=client_id)
     start, end = _date_range(request)
+    module = request.GET.get("dedicated_module", "fixed-monthly")
+    if module not in DEDICATED_MODULES:
+        module = "fixed-monthly"
     wb = Workbook()
     bold = Font(bold=True, name="Segoe UI", size=9)
     normal = Font(name="Segoe UI", size=9)
@@ -140,6 +184,8 @@ def client_rates_excel(request, client_id):
     dedicated = _dedicated_rows(client, start, end)
     if dedicated:
         sheet(wb.create_sheet("Dedicated Rates"), "Dedicated Rates", DEDICATED_HEADERS, dedicated)
+        sheet(wb.create_sheet("Dedicated Report"), DEDICATED_MODULES[module], DEDICATED_REPORT_HEADERS,
+              _dedicated_report_rows(client, start, end, module))
 
     response = HttpResponse(content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     response["Content-Disposition"] = f'attachment; filename="{_filename(client, "xlsx")}"'
@@ -161,6 +207,9 @@ def _fmt(value, header=""):
 def client_rates_pdf(request, client_id):
     client = get_object_or_404(Client, id=client_id)
     start, end = _date_range(request)
+    module = request.GET.get("dedicated_module", "fixed-monthly")
+    if module not in DEDICATED_MODULES:
+        module = "fixed-monthly"
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=landscape(A4), leftMargin=8 * mm, rightMargin=8 * mm,
                             topMargin=10 * mm, bottomMargin=10 * mm, title=f"{client.name} - Client Rates")
@@ -194,6 +243,8 @@ def client_rates_pdf(request, client_id):
     dedicated = _dedicated_rows(client, start, end)
     if dedicated:
         table("Dedicated Rates", DEDICATED_HEADERS, dedicated)
+        table(DEDICATED_MODULES[module], DEDICATED_REPORT_HEADERS,
+              _dedicated_report_rows(client, start, end, module))
 
     doc.build(elements)
     response = HttpResponse(buffer.getvalue(), content_type="application/pdf")
