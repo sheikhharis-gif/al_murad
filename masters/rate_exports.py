@@ -19,7 +19,7 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from .models import Client, ClientRate, DedicatedRate
+from .models import Client, ClientRate, DedicatedRate, FuelProduct, VendorFuelPrice
 
 RATE_HEADERS = [
     "Route", "Fuel Product", "Current Fuel Price", "Current Rate", "Effective %",
@@ -102,9 +102,30 @@ def _dedicated_report_rows(client, start=None, end=None, module="fixed-monthly")
     rates = _in_range(DedicatedRate.objects.filter(client=client), start, end).select_related(
         "vehicle", "route", "vehicle_type")
     rows = []
+    diesel = FuelProduct.objects.filter(name__icontains="diesel").first()
     for r in rates:
         fixed = r.fixed_cost or Decimal("0")
         variable = (r.variable_cost or Decimal("0")) * (r.distance_km or Decimal("0"))
+        if module == "fixed-variable":
+            previous = None
+            if diesel and r.effective_date:
+                previous = VendorFuelPrice.objects.filter(
+                    product=diesel, effective_date__lt=r.effective_date, fuel_price__gt=0
+                ).order_by("-effective_date", "-id").first()
+            previous_price = previous.fuel_price if previous else None
+            previous_date = previous.effective_date if previous else None
+            rows.append([
+                (f"{previous_date.day}-{previous_date:%b-%y}" if previous_date else "--"),
+                (f"{r.effective_date.day}-{r.effective_date:%b-%y}" if r.effective_date else "--"),
+                previous_price,
+                r.fuel_price,
+                r.vehicle.vehicle_number,
+                (r.vehicle_type.name.upper() if r.vehicle_type_id else str(r.vehicle.vehicle_type or "")),
+                r.weight_tons,
+                fixed,
+                (r.fuel_price / r.fuel_avg if r.fuel_price and r.fuel_avg else Decimal("0")),
+            ])
+            continue
         total = fixed if module == "fixed-monthly" else fixed + variable
         location = r.route.origin.name if r.route_id and r.route.origin_id else ""
         days_in_month = calendar.monthrange(r.month.year, r.month.month)[1] if r.month else 30
@@ -129,6 +150,10 @@ def _dedicated_report_rows(client, start=None, end=None, module="fixed-monthly")
 DEDICATED_REPORT_HEADERS = [
     "Vehicle #", "Vehicle Type", "Date", "Weight (Tons)", "Location",
     "Duty (Day's)", "Fixed Cost", "O.T", "Gazetted Day Working", "Total Freight",
+]
+FUEL_VARIABLE_HEADERS = [
+    "Previous Rate Date", "Current Rate Date", "Previous Diesel Price", "Current Diesel Price",
+    "Vehicle #", "Vehicle Type", "Weight (Tons)", "Fixed Monthly", "Variable Cost/KM",
 ]
 
 
@@ -184,7 +209,8 @@ def client_rates_excel(request, client_id):
     dedicated = _dedicated_rows(client, start, end)
     if dedicated:
         sheet(wb.create_sheet("Dedicated Rates"), "Dedicated Rates", DEDICATED_HEADERS, dedicated)
-        sheet(wb.create_sheet("Dedicated Report"), DEDICATED_MODULES[module], DEDICATED_REPORT_HEADERS,
+        report_headers = FUEL_VARIABLE_HEADERS if module == "fixed-variable" else DEDICATED_REPORT_HEADERS
+        sheet(wb.create_sheet("Dedicated Report"), DEDICATED_MODULES[module], report_headers,
               _dedicated_report_rows(client, start, end, module))
 
     response = HttpResponse(content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
@@ -243,7 +269,8 @@ def client_rates_pdf(request, client_id):
     dedicated = _dedicated_rows(client, start, end)
     if dedicated:
         table("Dedicated Rates", DEDICATED_HEADERS, dedicated)
-        table(DEDICATED_MODULES[module], DEDICATED_REPORT_HEADERS,
+        report_headers = FUEL_VARIABLE_HEADERS if module == "fixed-variable" else DEDICATED_REPORT_HEADERS
+        table(DEDICATED_MODULES[module], report_headers,
               _dedicated_report_rows(client, start, end, module))
 
     doc.build(elements)
