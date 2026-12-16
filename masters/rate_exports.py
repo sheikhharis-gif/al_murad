@@ -114,16 +114,29 @@ def _dedicated_report_rows(client, start=None, end=None, module="fixed-monthly")
                 ).order_by("-effective_date", "-id").first()
             previous_price = previous.fuel_price if previous else None
             previous_date = previous.effective_date if previous else None
+            fuel_change = ((r.fuel_price - previous_price) / previous_price * 100) if previous_price else None
+            if previous_price and r.fuel_avg:
+                previous_variable = previous_price / r.fuel_avg
+                if abs(fuel_change) >= FUEL_REVISION_THRESHOLD:
+                    adjusted_variable = previous_variable * (
+                        1 + (fuel_change / 100) * (FUEL_IMPACT_PERCENT / 100)
+                    )
+                else:
+                    adjusted_variable = previous_variable
+            else:
+                adjusted_variable = r.fuel_price / r.fuel_avg if r.fuel_price and r.fuel_avg else Decimal("0")
             rows.append([
                 (f"{previous_date.day}-{previous_date:%b-%y}" if previous_date else "--"),
                 (f"{r.effective_date.day}-{r.effective_date:%b-%y}" if r.effective_date else "--"),
                 previous_price,
                 r.fuel_price,
+                fuel_change,
+                FUEL_IMPACT_PERCENT,
                 r.vehicle.vehicle_number,
                 (r.vehicle_type.name.upper() if r.vehicle_type_id else str(r.vehicle.vehicle_type or "")),
                 r.weight_tons,
                 fixed,
-                (r.fuel_price / r.fuel_avg if r.fuel_price and r.fuel_avg else Decimal("0")),
+                adjusted_variable,
             ])
             continue
         total = fixed if module == "fixed-monthly" else fixed + variable
@@ -153,8 +166,11 @@ DEDICATED_REPORT_HEADERS = [
 ]
 FUEL_VARIABLE_HEADERS = [
     "Previous Rate Date", "Current Rate Date", "Previous Diesel Price", "Current Diesel Price",
-    "Vehicle #", "Vehicle Type", "Weight (Tons)", "Fixed Monthly", "Variable Cost/KM",
+    "Fuel Change %", "Fuel Impact %", "Vehicle #", "Vehicle Type", "Weight (Tons)",
+    "Fixed Monthly", "Variable Cost/KM",
 ]
+FUEL_IMPACT_PERCENT = Decimal("50")
+FUEL_REVISION_THRESHOLD = Decimal("5")
 
 
 def _filename(client, ext):
