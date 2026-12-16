@@ -10,6 +10,11 @@ from .models import (
 from django.forms import inlineformset_factory
 from operations.models import Trip
 
+
+def defined_route_label(route):
+    """Show readable city endpoints while keeping route codes internal."""
+    return f"{route.origin.name.upper()} → {route.destination.name.upper()}"
+
 ################ VEHICLES ################
 
 class VehicleForm(forms.ModelForm):
@@ -715,6 +720,7 @@ class ClientRateForm(forms.ModelForm):
         for name in self.FUEL_FIELDS:
             self.fields[name].required = False
         self.fields["fuel_product"].queryset = FuelProduct.objects.all().order_by("name")
+        self.fields["route"].label_from_instance = defined_route_label
 
     FUEL_FIELDS = ("current_fuel_price", "effective_percent", "updated_fuel_price")
 
@@ -786,6 +792,7 @@ class DedicatedRateForm(forms.ModelForm):
         self.fields["vehicle"].label_from_instance = lambda obj: obj.vehicle_number
         self.fields["route"].label = "Defined Route"
         self.fields["route"].empty_label = "--- Select Defined Route ---"
+        self.fields["route"].label_from_instance = defined_route_label
         self.fields["vehicle_type"].empty_label = "--- Select Type ---"
 
 

@@ -13,6 +13,11 @@ from masters.models import (
 )
 
 
+def defined_route_label(route):
+    """Show readable city endpoints while keeping route codes internal."""
+    return f"{route.origin.name.upper()} → {route.destination.name.upper()}"
+
+
 class ClientSelect(forms.Select):
     """Client dropdown whose options say whether the client has stopover
     charges (data-stopover), so the trip row can show/hide those fields."""
@@ -228,7 +233,7 @@ class TripForm(forms.ModelForm):
             "route": forms.Select(attrs={
                 "class": "form-select form-select-sm dropdown-search-select",
                 "data-match": "contains", "data-theme": "light",
-                "data-placeholder": "Type defined route code or city...", "data-empty-text": "No matching defined route",
+                "data-placeholder": "Search origin or destination city...", "data-empty-text": "No matching defined route",
             }),
             "vehicle_type": forms.Select(attrs={
                 "class": "form-select form-select-sm dropdown-search-select",
@@ -302,6 +307,7 @@ class TripForm(forms.ModelForm):
         self.fields["route"].queryset = Route.objects.all().order_by("route_code")
         self.fields["route"].label = "Defined Route"
         self.fields["route"].empty_label = "--- Select Defined Route ---"
+        self.fields["route"].label_from_instance = defined_route_label
         self.fields["vehicle_type"].queryset = VehicleType.objects.order_by("name")
         self.fields["vehicle_type"].empty_label = "--- Vehicle Type ---"
         # New trips open with today's date pre-filled (it's still only saved
