@@ -440,6 +440,24 @@
         <!-- /#tripPane -->
 
         <div id="dedicatedPane" style="display:none;">
+            <div class="dedicated-module-tabs" role="tablist" aria-label="Dedicated rate modules">
+                <button type="button" class="dedicated-module-tab active" data-module="fixed-monthly" role="tab" aria-selected="true">
+                    <span class="module-number">01</span>
+                    <span><strong>Fixed Monthly</strong><small>Vehicle per month</small></span>
+                </button>
+                <button type="button" class="dedicated-module-tab" data-module="fixed-variable" role="tab" aria-selected="false">
+                    <span class="module-number">02</span>
+                    <span><strong>Fixed + Per KM</strong><small>Variable cost per KM</small></span>
+                </button>
+                <button type="button" class="dedicated-module-tab" data-module="fixed-fuel" role="tab" aria-selected="false">
+                    <span class="module-number">03</span>
+                    <span><strong>Fixed + Fuel Avg</strong><small>Fuel average based</small></span>
+                </button>
+            </div>
+            <div class="dedicated-module-summary" aria-live="polite">
+                <i class="bi bi-info-circle-fill me-1"></i>
+                <span id="dedicatedModuleSummary">Fixed cost per vehicle per month</span>
+            </div>
             {% if dedicated_form.errors %}
             <div class="alert alert-danger border-0 rounded-3 py-2 small">Please fix the highlighted field(s) below.</div>
             {% endif %}
@@ -967,6 +985,17 @@
         font-weight: 700; font-size: 0.82rem; color: #64748b; cursor: pointer; transition: 0.15s ease;
     }
     .mode-tab.active { background: #fff; color: #ed7d31; box-shadow: 0 1px 4px rgba(0,0,0,0.12); }
+    .dedicated-module-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+    .dedicated-module-tab { display: flex; align-items: center; gap: 9px; border: 1px solid #e2e8f0; background: #fff; color: #475569; border-radius: 10px; padding: 9px 10px; text-align: left; cursor: pointer; transition: .15s ease; }
+    .dedicated-module-tab:hover { border-color: #f59e0b; background: #fffaf0; }
+    .dedicated-module-tab.active { border-color: #ed7d31; background: #fff7ed; color: #9a3412; box-shadow: 0 0 0 1px #ed7d31 inset; }
+    .dedicated-module-tab span:last-child { display: flex; flex-direction: column; gap: 1px; }
+    .dedicated-module-tab small { color: #64748b; font-size: .68rem; }
+    .dedicated-module-tab.active small { color: #c2410c; }
+    .module-number { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 7px; background: #f1f5f9; color: #64748b; font-size: .68rem; font-weight: 800; }
+    .dedicated-module-tab.active .module-number { background: #ed7d31; color: #fff; }
+    .dedicated-module-summary { padding: 7px 10px; border-radius: 8px; background: #fffaf0; color: #9a3412; font-size: .75rem; margin-bottom: 10px; }
+    @media (max-width: 900px) { .dedicated-module-tabs { grid-template-columns: 1fr; } }
 
     .distance-mode-group { display: flex; gap: 6px; }
     .distance-mode-pill {
@@ -1146,6 +1175,25 @@ document.addEventListener('DOMContentLoaded', function () {
     if (new URLSearchParams(window.location.search).get('mode') === 'dedicated') {
         dedicatedTabBtn.click();
     }
+
+// Dedicated rate modules: presentation tabs keep one shared, backward-compatible
+// form while clearly separating the three business options.
+var dedicatedModuleSummary = document.getElementById('dedicatedModuleSummary');
+var dedicatedModuleText = {
+    'fixed-monthly': 'Fixed cost per vehicle per month',
+    'fixed-variable': 'Fixed cost per vehicle per month + variable cost per KM',
+    'fixed-fuel': 'Fixed cost per vehicle per month + Fuel Average',
+};
+document.querySelectorAll('.dedicated-module-tab').forEach(function (tab) {
+    tab.addEventListener('click', function () {
+        document.querySelectorAll('.dedicated-module-tab').forEach(function (other) {
+            var active = other === tab;
+            other.classList.toggle('active', active);
+            other.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+        if (dedicatedModuleSummary) dedicatedModuleSummary.textContent = dedicatedModuleText[tab.dataset.module] || '';
+    });
+});
 
     // ===== Dedicated: Distance (Km) source (Standard/Actual/Tracker) =====
     // Standard and Actual both auto-fill from the Route's registered
