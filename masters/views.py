@@ -994,9 +994,22 @@ def fuel_rates_excel(request):
     premier_product = FuelProduct.objects.filter(name="PREMIER EURO5").first()
     hi_cetane_product = FuelProduct.objects.filter(name="HI-CETANE DIESEL EURO5").first()
     pso_products = [p for p in (premier_product, hi_cetane_product) if p]
+    try:
+        from_date = date.fromisoformat(request.GET.get("from") or "")
+    except ValueError:
+        from_date = None
+    try:
+        to_date = date.fromisoformat(request.GET.get("to") or "")
+    except ValueError:
+        to_date = None
     by_date = {}
     if pso_vendor and pso_products:
-        for r in VendorFuelPrice.objects.filter(vendor=pso_vendor, product__in=pso_products).order_by("-effective_date", "-id"):
+        prices = VendorFuelPrice.objects.filter(vendor=pso_vendor, product__in=pso_products)
+        if from_date:
+            prices = prices.filter(effective_date__gte=from_date)
+        if to_date:
+            prices = prices.filter(effective_date__lte=to_date)
+        for r in prices.order_by("-effective_date", "-id"):
             row = by_date.setdefault(r.effective_date, {})
             row.setdefault(r.product_id, r.fuel_price)
     pso_rows = sorted(by_date.items(), reverse=True)
@@ -1039,7 +1052,10 @@ def fuel_rates_excel(request):
     ws2.freeze_panes = "A2"
 
     response = HttpResponse(content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    response["Content-Disposition"] = f'attachment; filename="Present Fuel Rates {date.today():%Y-%m-%d}.xlsx"'
+    range_label = f" {from_date:%Y-%m-%d}" if from_date else ""
+    if to_date:
+        range_label += f" to {to_date:%Y-%m-%d}"
+    response["Content-Disposition"] = f'attachment; filename="Present Fuel Rates{range_label} {date.today():%Y-%m-%d}.xlsx"'
     wb.save(response)
     return response
 
