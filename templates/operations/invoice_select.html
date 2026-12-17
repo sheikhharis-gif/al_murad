@@ -266,6 +266,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var checks = document.querySelectorAll('.trip-check');
     var summary = document.getElementById('selectedSummary');
     var invoiceColumnPrefsKey = 'al_murad_invoice_columns_v1';
+    var invoiceFilterPrefsKey = 'al_murad_invoice_filters_v1';
     var restoringInvoicePage = false;
 
     function tripSelectionKey() {
@@ -281,6 +282,40 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function invoicePageStateKey() { return 'al_murad_invoice_page_v1:' + tripSelectionKey(); }
+
+    function invoiceFilterState() {
+        var form = document.getElementById('loadForm');
+        if (!form) return null;
+        var get = function (name) { var input = form.querySelector('[name="' + name + '"]'); return input ? input.value : ''; };
+        return {
+            client: get('client'), start_date: get('start_date'), end_date: get('end_date'), sub_category: get('sub_category'),
+            origin_city: Array.prototype.slice.call(form.querySelectorAll('[name="origin_city"]')).map(function (x) { return x.value; })
+        };
+    }
+
+    function saveInvoiceFilters() {
+        try { localStorage.setItem(invoiceFilterPrefsKey, JSON.stringify(invoiceFilterState())); } catch (e) { }
+    }
+
+    function restoreInvoiceFilters() {
+        var params = new URLSearchParams(window.location.search);
+        var hasUrlFilter = params.has('client') || params.has('start_date') || params.has('end_date') || params.has('sub_category');
+        if (hasUrlFilter) { saveInvoiceFilters(); return; }
+        var state;
+        try { state = JSON.parse(localStorage.getItem(invoiceFilterPrefsKey) || 'null'); } catch (e) { state = null; }
+        var form = document.getElementById('loadForm');
+        if (!state || !state.client || !form) return;
+        var set = function (name, value) { var input = form.querySelector('[name="' + name + '"]'); if (input && value !== undefined) input.value = value; };
+        set('client', state.client); set('start_date', state.start_date); set('end_date', state.end_date); set('sub_category', state.sub_category);
+        var originInputs = document.getElementById('originCityQueryInputs');
+        if (originInputs && Array.isArray(state.origin_city)) {
+            originInputs.innerHTML = '';
+            state.origin_city.forEach(function (cityId) {
+                var input = document.createElement('input'); input.type = 'hidden'; input.name = 'origin_city'; input.value = cityId; originInputs.appendChild(input);
+            });
+        }
+        form.requestSubmit();
+    }
 
     function invoicePageState() {
         var form = document.getElementById('invoiceForm');
@@ -335,9 +370,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
     document.addEventListener('input', function (event) {
         if (event.target.closest && event.target.closest('#invoiceForm')) saveInvoicePageState();
+        if (event.target.closest && event.target.closest('#loadForm')) saveInvoiceFilters();
     });
     document.addEventListener('change', function (event) {
         if (event.target.closest && event.target.closest('#invoiceForm')) saveInvoicePageState();
+        if (event.target.closest && event.target.closest('#loadForm')) saveInvoiceFilters();
     });
 
     function saveTripSelection() {
@@ -582,6 +619,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // Load the selected client's saved trips immediately so its actual route
     // origin cities are available in the Origin / Loading Point picker.
     clientSel.addEventListener('change', function () {
+        saveInvoiceFilters();
         if (clientSel.value) loadForm.requestSubmit();
     });
 
@@ -591,6 +629,7 @@ document.addEventListener('DOMContentLoaded', function () {
             alert('Please choose a client (type its name and pick it from the list).');
             return;
         }
+        saveInvoiceFilters();
         var columnsState = document.getElementById('invoiceColumnsState');
         var orderState = document.getElementById('invoiceColumnOrderState');
         if (columnsState) columnsState.value = Array.prototype.slice.call(document.querySelectorAll('#invoiceForm input[name="columns"]:checked'))
@@ -701,6 +740,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     restoreInvoicePageState();
     updateSummary();
+    restoreInvoiceFilters();
 });
 </script>
 {% endblock %}
