@@ -164,8 +164,8 @@ def invoice_trip_rate(request, trip_id):
 @login_required
 def invoice_select(request):
     client_id = request.GET.get("client") or ""
-    start_date = request.GET.get("start_date") or ""
-    end_date = request.GET.get("end_date") or ""
+    start_date = _parse_date(request.GET.get("start_date") or "")
+    end_date = _parse_date(request.GET.get("end_date") or "")
     sub_category = request.GET.get("sub_category") or ""
     requested_origin_ids = request.GET.getlist("origin_city")
     client = Client.objects.filter(pk=client_id).first() if client_id else None
@@ -187,9 +187,9 @@ def invoice_select(request):
             trips = trips.filter(sub_category_id=sub_category)
         if selected_origin_city_ids:
             trips = trips.filter(route__origin_id__in=selected_origin_city_ids)
-        if start_date:
+        if start_date is not None:
             trips = trips.filter(trip_date__gte=start_date)
-        if end_date:
+        if end_date is not None:
             trips = trips.filter(trip_date__lte=end_date)
         # Keep already-invoiced trips visible for reconciliation, but mark them
         # locked in the page so they cannot be submitted for a duplicate invoice.
@@ -243,7 +243,8 @@ def invoice_select(request):
         "companies": companies,
         "client": client,
         "client_provider_id": client_provider_id,
-        "start_date": start_date, "end_date": end_date,
+        "start_date": start_date.isoformat() if start_date else "",
+        "end_date": end_date.isoformat() if end_date else "",
         "sub_category": sub_category,
         "selected_origin_city_ids": selected_origin_city_ids,
         "selected_origin_cities": selected_origin_cities,
