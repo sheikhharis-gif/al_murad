@@ -266,6 +266,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var checks = document.querySelectorAll('.trip-check');
     var summary = document.getElementById('selectedSummary');
     var invoiceColumnPrefsKey = 'al_murad_invoice_columns_v1';
+    var restoringInvoicePage = false;
 
     function tripSelectionKey() {
         var form = document.getElementById('invoiceForm');
@@ -278,6 +279,66 @@ document.addEventListener('DOMContentLoaded', function () {
             .map(function (input) { return input.value; }).sort().join(','));
         return 'al_murad_invoice_trips_v1:' + values.join('&');
     }
+
+    function invoicePageStateKey() { return 'al_murad_invoice_page_v1:' + tripSelectionKey(); }
+
+    function invoicePageState() {
+        var form = document.getElementById('invoiceForm');
+        if (!form) return null;
+        var value = function (name) {
+            var input = form.querySelector('[name="' + name + '"]');
+            return input ? input.value : '';
+        };
+        var checked = function (name) {
+            var input = form.querySelector('[name="' + name + '"]');
+            return !!(input && input.checked);
+        };
+        var radio = form.querySelector('[name="tax_mode"]:checked');
+        return {
+            provider: value('provider'), sales_tax_no: value('sales_tax_no'), payment_days: value('payment_days'),
+            tax_enabled: checked('tax_enabled'), tax_mode: radio ? radio.value : 'FULL',
+            tax_sindh: value('tax_sindh'), tax_punjab: value('tax_punjab'), tax_ict: value('tax_ict'),
+            tax_kpk: value('tax_kpk'), tax_balochistan: value('tax_balochistan'),
+            notes_auto: checked('notes_auto'), notes: value('notes'),
+            trips: Array.prototype.slice.call(form.querySelectorAll('input[name="trip_ids"]:checked')).map(function (x) { return x.value; }),
+            columns: Array.prototype.slice.call(form.querySelectorAll('input[name="columns"]:checked')).map(function (x) { return x.value; }),
+            column_order: invoiceColumnKeys()
+        };
+    }
+
+    function saveInvoicePageState() {
+        if (restoringInvoicePage) return;
+        try { localStorage.setItem(invoicePageStateKey(), JSON.stringify(invoicePageState())); } catch (e) { }
+    }
+
+    function restoreInvoicePageState() {
+        var state;
+        try { state = JSON.parse(localStorage.getItem(invoicePageStateKey()) || 'null'); } catch (e) { state = null; }
+        if (!state) return;
+        var form = document.getElementById('invoiceForm');
+        if (!form) return;
+        restoringInvoicePage = true;
+        ['provider', 'sales_tax_no', 'payment_days', 'tax_sindh', 'tax_punjab', 'tax_ict', 'tax_kpk', 'tax_balochistan', 'notes'].forEach(function (name) {
+            var input = form.querySelector('[name="' + name + '"]');
+            if (input && state[name] !== undefined) input.value = state[name];
+        });
+        var enabled = form.querySelector('[name="tax_enabled"]');
+        if (enabled && state.tax_enabled !== undefined) { enabled.checked = !!state.tax_enabled; enabled.dispatchEvent(new Event('change')); }
+        var mode = form.querySelector('[name="tax_mode"][value="' + (state.tax_mode || 'FULL') + '"]');
+        if (mode) { mode.checked = true; mode.dispatchEvent(new Event('change')); }
+        var notesAuto = form.querySelector('[name="notes_auto"]');
+        if (notesAuto && state.notes_auto !== undefined) { notesAuto.checked = !!state.notes_auto; notesAuto.dispatchEvent(new Event('change')); }
+        if (Array.isArray(state.trips)) form.querySelectorAll('input[name="trip_ids"]').forEach(function (x) { x.checked = state.trips.indexOf(x.value) !== -1; });
+        if (Array.isArray(state.columns)) form.querySelectorAll('input[name="columns"]').forEach(function (x) { x.checked = state.columns.indexOf(x.value) !== -1; x.dispatchEvent(new Event('change')); });
+        restoringInvoicePage = false;
+    }
+
+    document.addEventListener('input', function (event) {
+        if (event.target.closest && event.target.closest('#invoiceForm')) saveInvoicePageState();
+    });
+    document.addEventListener('change', function (event) {
+        if (event.target.closest && event.target.closest('#invoiceForm')) saveInvoicePageState();
+    });
 
     function saveTripSelection() {
         try {
@@ -638,6 +699,8 @@ document.addEventListener('DOMContentLoaded', function () {
         taxEnabled.addEventListener('change', syncTax);
         syncTax();
     }
+    restoreInvoicePageState();
+    updateSummary();
 });
 </script>
 {% endblock %}
