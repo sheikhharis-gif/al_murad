@@ -265,6 +265,35 @@ document.addEventListener('DOMContentLoaded', function () {
     var summary = document.getElementById('selectedSummary');
     var invoiceColumnPrefsKey = 'al_murad_invoice_columns_v1';
 
+    function tripSelectionKey() {
+        var form = document.getElementById('invoiceForm');
+        if (!form) return 'al_murad_invoice_trips_empty';
+        var values = ['client', 'start_date', 'end_date', 'sub_category'].map(function (name) {
+            var input = form.querySelector('[name="' + name + '"]');
+            return name + '=' + (input ? input.value : '');
+        });
+        values.push('origin_city=' + Array.prototype.slice.call(form.querySelectorAll('[name="origin_city"]'))
+            .map(function (input) { return input.value; }).sort().join(','));
+        return 'al_murad_invoice_trips_v1:' + values.join('&');
+    }
+
+    function saveTripSelection() {
+        try {
+            localStorage.setItem(tripSelectionKey(), JSON.stringify(Array.prototype.slice.call(checks)
+                .filter(function (check) { return check.checked; })
+                .map(function (check) { return check.value; })));
+        } catch (e) { /* Private browsing/storage-blocked browsers still work normally. */ }
+    }
+
+    function restoreTripSelection() {
+        var raw;
+        try { raw = JSON.parse(localStorage.getItem(tripSelectionKey()) || 'null'); } catch (e) { raw = null; }
+        if (!Array.isArray(raw)) return false;
+        checks.forEach(function (check) { check.checked = raw.indexOf(check.value) !== -1; });
+        if (all) all.checked = checks.length > 0 && Array.prototype.every.call(checks, function (check) { return check.checked; });
+        return true;
+    }
+
     function invoiceColumnKeys() {
         return Array.prototype.slice.call(document.querySelectorAll('#invoiceForm thead th[data-col]'))
             .map(function (th) { return th.dataset.col; });
@@ -324,9 +353,17 @@ document.addEventListener('DOMContentLoaded', function () {
         all.addEventListener('change', function () {
             checks.forEach(function (c) { c.checked = all.checked; });
             updateSummary();
+            saveTripSelection();
         });
     }
-    checks.forEach(function (c) { c.addEventListener('change', updateSummary); });
+    checks.forEach(function (c) {
+        c.addEventListener('change', function () {
+            if (all) all.checked = checks.length > 0 && Array.prototype.every.call(checks, function (check) { return check.checked; });
+            updateSummary();
+            saveTripSelection();
+        });
+    });
+    restoreTripSelection();
     updateSummary();
 
     // Trip Charges > pencil: pick the Rate Category (tons + vehicle type) a trip is billed at. It is saved
