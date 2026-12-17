@@ -66,6 +66,11 @@ DEFAULT_COLUMNS = ["trip_no", "trip_date", "bilty_number", "vehicle", "vehicle_t
 # Invoices Status: what its Sort by box offers.
 INVOICE_SORT_FIELDS = {"created_at": "Date", "invoice_no": "Invoice #", "client__name": "Client",
                        "provider": "Service Provider", "status": "Status", "grand_total": "Grand Total"}
+INVOICE_STATUS_FILTERS = [
+    ("", "All Statuses"), ("DRAFT", "Generated (Draft)"), ("OVERDUE", "Over Due"),
+    ("PAID", "Payment Received"), ("ST_DONE", "Sales Tax Submitted"),
+    ("ST_PENDING", "Sales Tax Not Submitted"), ("CANCELLED", "Cancelled"),
+]
 
 # Full tax mode's jurisdictions (same keys as City.province) and the label
 # each carries on the invoice, in the order the invoice lists them.
@@ -545,6 +550,8 @@ def invoice_status(request):
     return render(request, "operations/invoice_status.html", {
         "invoices": invoices, "q": q,
         "status_choices": GeneratedInvoice.STATUS_CHOICES,
+        "status_filters": INVOICE_STATUS_FILTERS,
+        "status_filter": request.GET.get("status_filter") or "",
         "sort_fields": INVOICE_SORT_FIELDS, "sort_by": sort_by, "order": order,
     })
 
@@ -571,6 +578,12 @@ def _invoice_list(request):
             inv for inv in invoices
             if needle in " ".join((inv.invoice_no, inv.client.name, inv.provider_name, inv.display_status,
                                    f"{inv.created_at:%d-%b-%y}", inv.cheque_no, inv.bank_name)).lower()]
+    status_filter = request.GET.get("status_filter") or ""
+    if status_filter in {code for code, _ in INVOICE_STATUS_FILTERS if code}:
+        invoices = [
+            inv for inv in invoices
+            if ("OVERDUE" if inv.is_overdue else inv.status) == status_filter
+        ]
     return invoices, sort_by, order, q
 
 
@@ -695,7 +708,7 @@ def invoice_status_update(request, invoice_id):
 
 def _back_to_list(request):
     """Invoices Status again, keeping the Sort by / search the change was made from."""
-    keep = {k: request.POST.get(k) for k in ("sort_by", "order", "q") if request.POST.get(k)}
+    keep = {k: request.POST.get(k) for k in ("sort_by", "order", "q", "status_filter") if request.POST.get(k)}
     return f"{reverse('invoice_status')}?{urlencode(keep)}" if keep else reverse("invoice_status")
 
 

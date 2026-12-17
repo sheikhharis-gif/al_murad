@@ -26,13 +26,16 @@
                         <option value="asc" {% if order == "asc" %}selected{% endif %}>Ascending</option>
                         <option value="desc" {% if order == "desc" %}selected{% endif %}>Descending</option>
                     </select>
+                    <select name="status_filter" class="form-select form-select-sm" onchange="sortSubmit()" title="Filter by invoice status">
+                        {% for code, label in status_filters %}<option value="{{ code }}" {% if status_filter == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                    </select>
                 </form>
                 <div class="input-group w-auto">
                     <span class="input-group-text bg-light border-0"><i class="bi bi-search"></i></span>
                     <input type="text" id="invoiceSearch" class="form-control bg-light border-0 small" style="min-width:260px;"
                            placeholder="Search invoice #, client, service provider, status, cheque..." autocomplete="off" value="{{ q }}">
                 </div>
-                <a id="invoiceExcel" href="{% url 'invoice_status_excel' %}?sort_by={{ sort_by }}&order={{ order }}&q={{ q|urlencode }}"
+                <a id="invoiceExcel" href="{% url 'invoice_status_excel' %}?sort_by={{ sort_by }}&order={{ order }}&status_filter={{ status_filter }}&q={{ q|urlencode }}"
                    class="btn btn-success btn-sm fw-bold px-3"><i class="bi bi-file-earmark-excel me-1"></i>Download Excel</a>
             </div>
         </div>
@@ -70,6 +73,7 @@
                                 <input type="hidden" name="sort_by" value="{{ sort_by }}">
                                 <input type="hidden" name="order" value="{{ order }}">
                                 <input type="hidden" name="q" value="{{ q }}" class="keep-q">
+                                <input type="hidden" name="status_filter" value="{{ status_filter }}">
                                 <select name="status" class="form-select form-select-sm status-select status-{% if inv.is_overdue %}overdue{% else %}{{ inv.status|lower }}{% endif %}"
                                         data-invoice="{{ inv.invoice_no }}" data-trips="{{ inv.trips.all|length }}"
                                         data-url="{% url 'invoice_status_update' inv.id %}" {% if inv.is_cancelled %}disabled title="Cancelled invoices can't be changed"{% endif %}>
@@ -105,6 +109,7 @@
                                 <input type="hidden" name="sort_by" value="{{ sort_by }}">
                                 <input type="hidden" name="order" value="{{ order }}">
                                 <input type="hidden" name="q" value="{{ q }}" class="keep-q">
+                                <input type="hidden" name="status_filter" value="{{ status_filter }}">
                                 <div class="pay-strip">
                                     <div class="pay-field">
                                         <label>Submission Date</label>
@@ -197,6 +202,7 @@
             <input type="hidden" name="sort_by" value="{{ sort_by }}">
             <input type="hidden" name="order" value="{{ order }}">
             <input type="hidden" name="q" value="{{ q }}" class="keep-q">
+            <input type="hidden" name="status_filter" value="{{ status_filter }}">
             <div class="modal-header border-0 pb-0">
                 <h5 class="modal-title fw-bold text-danger"><i class="bi bi-exclamation-octagon me-2"></i>Cancel invoice?</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
