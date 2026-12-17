@@ -619,9 +619,19 @@ def invoice_pending(request):
     """Show a client's trips that are not on any live invoice yet."""
     client_id = (request.GET.get("client") or "").strip()
     client = Client.objects.filter(pk=client_id).first() if client_id.isdigit() else None
+    live_invoiced = Trip.invoiced_ids()
+    pending_counts = {
+        row["client_id"]: row["count"]
+        for row in Trip.objects.filter(client__isnull=False).exclude(pk__in=live_invoiced)
+        .values("client_id").annotate(count=Count("id"))
+    }
+    pending_clients = [
+        {"id": c.id, "name": c.name, "count": pending_counts[c.id]}
+        for c in Client.objects.order_by("name") if c.id in pending_counts
+    ]
     trips = []
     if client:
-        trips_qs = Trip.objects.filter(client=client).exclude(pk__in=Trip.invoiced_ids()).select_related(
+        trips_qs = Trip.objects.filter(client=client).exclude(pk__in=live_invoiced).select_related(
             "vehicle", "route__origin", "route__destination", "vehicle_type"
         ).order_by("trip_date", "id")
         trips = list(trips_qs)
@@ -630,6 +640,8 @@ def invoice_pending(request):
         "client": client,
         "client_id": client_id,
         "trips": trips,
+        "pending_clients": pending_clients,
+        "pending_total": sum(item["count"] for item in pending_clients),
     })
 
     return render(request, "operations/invoice_cancel.html", {
