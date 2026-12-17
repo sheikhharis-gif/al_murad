@@ -106,6 +106,20 @@ def _dedicated_report_rows(client, start=None, end=None, module="fixed-monthly")
     for r in rates:
         fixed = r.fixed_cost or Decimal("0")
         variable = (r.variable_cost or Decimal("0")) * (r.distance_km or Decimal("0"))
+        if module == "fixed-fuel":
+            fuel_cost_km = r.fuel_price / r.fuel_avg if r.fuel_price and r.fuel_avg else Decimal("0")
+            rows.append([
+                r.vehicle.vehicle_number,
+                (r.vehicle_type.name.upper() if r.vehicle_type_id else str(r.vehicle.vehicle_type or "")),
+                (r.month.strftime("%b-%Y") if r.month else "--"),
+                r.weight_tons,
+                fixed,
+                r.fuel_avg,
+                r.fuel_price,
+                fuel_cost_km,
+                fixed + fuel_cost_km,
+            ])
+            continue
         if module == "fixed-variable":
             previous = None
             if diesel and r.effective_date:
@@ -169,6 +183,10 @@ FUEL_VARIABLE_HEADERS = [
     "Fuel Change %", "Fuel Impact %", "Vehicle #", "Vehicle Type", "Weight (Tons)",
     "Fixed Monthly", "Variable Cost/KM",
 ]
+FUEL_AVG_HEADERS = [
+    "Vehicle #", "Vehicle Type", "Month", "Weight (Tons)", "Fixed Monthly",
+    "Fuel Avg (Km/Ltr)", "Fuel Price", "Fuel Cost/KM", "Total Cost",
+]
 FUEL_IMPACT_PERCENT = Decimal("50")
 FUEL_REVISION_THRESHOLD = Decimal("5")
 
@@ -225,7 +243,8 @@ def client_rates_excel(request, client_id):
     dedicated = _dedicated_rows(client, start, end)
     if dedicated:
         sheet(wb.create_sheet("Dedicated Rates"), "Dedicated Rates", DEDICATED_HEADERS, dedicated)
-        report_headers = FUEL_VARIABLE_HEADERS if module == "fixed-variable" else DEDICATED_REPORT_HEADERS
+        report_headers = (FUEL_VARIABLE_HEADERS if module == "fixed-variable" else
+                          FUEL_AVG_HEADERS if module == "fixed-fuel" else DEDICATED_REPORT_HEADERS)
         sheet(wb.create_sheet("Dedicated Report"), DEDICATED_MODULES[module], report_headers,
               _dedicated_report_rows(client, start, end, module))
 
@@ -285,7 +304,8 @@ def client_rates_pdf(request, client_id):
     dedicated = _dedicated_rows(client, start, end)
     if dedicated:
         table("Dedicated Rates", DEDICATED_HEADERS, dedicated)
-        report_headers = FUEL_VARIABLE_HEADERS if module == "fixed-variable" else DEDICATED_REPORT_HEADERS
+        report_headers = (FUEL_VARIABLE_HEADERS if module == "fixed-variable" else
+                          FUEL_AVG_HEADERS if module == "fixed-fuel" else DEDICATED_REPORT_HEADERS)
         table(DEDICATED_MODULES[module], report_headers,
               _dedicated_report_rows(client, start, end, module))
 
