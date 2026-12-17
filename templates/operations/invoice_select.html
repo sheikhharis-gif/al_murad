@@ -27,6 +27,8 @@
                 <div class="col-md-2 col-sm-6">
                     <label class="form-label small fw-semibold text-muted">End Date</label>
                     <input type="date" name="end_date" value="{{ end_date }}" class="form-control form-control-sm rounded-3">
+                <input type="hidden" name="invoice_columns_state" id="invoiceColumnsState" value="">
+                <input type="hidden" name="invoice_column_order_state" id="invoiceColumnOrderState" value="">
                 </div>
                 <div class="col-md-3 col-sm-6">
                     <label class="form-label small fw-semibold text-muted">Origin / Loading Point</label>
@@ -526,7 +528,13 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!loadForm.querySelector('select[name="client"]').value) {
             e.preventDefault();
             alert('Please choose a client (type its name and pick it from the list).');
+            return;
         }
+        var columnsState = document.getElementById('invoiceColumnsState');
+        var orderState = document.getElementById('invoiceColumnOrderState');
+        if (columnsState) columnsState.value = Array.prototype.slice.call(document.querySelectorAll('#invoiceForm input[name="columns"]:checked'))
+            .map(function (box) { return box.value; }).join(',');
+        if (orderState) orderState.value = invoiceColumnKeys().join(',');
     });
 
     // Enter inside the search box just picks the match - it must not submit (download) the invoice.

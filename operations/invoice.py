@@ -193,6 +193,15 @@ def invoice_select(request):
         trips = [t for t in trips if t.pk not in invoiced]
 
     columns = _client_columns(client) if client else []
+    valid_column_keys = {column[0] for column in columns}
+    requested_columns = [key for key in (request.GET.get("invoice_columns_state") or "").split(",")
+                         if key in valid_column_keys]
+    requested_order = [key for key in (request.GET.get("invoice_column_order_state") or "").split(",")
+                       if key in valid_column_keys]
+    if requested_columns:
+        request.session["invoice_columns"] = requested_columns
+        request.session["invoice_column_order"] = requested_order or requested_columns
+        request.session.modified = True
     saved_columns = request.session.get("invoice_columns") if client else None
     saved_order = request.session.get("invoice_column_order") if client else None
     if isinstance(saved_order, list):
