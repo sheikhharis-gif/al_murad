@@ -262,6 +262,49 @@ document.addEventListener('DOMContentLoaded', function () {
     var all = document.getElementById('selectAllTrips');
     var checks = document.querySelectorAll('.trip-check');
     var summary = document.getElementById('selectedSummary');
+    var invoiceColumnPrefsKey = 'al_murad_invoice_columns_v1';
+
+    function invoiceColumnKeys() {
+        return Array.prototype.slice.call(document.querySelectorAll('#invoiceForm thead th[data-col]'))
+            .map(function (th) { return th.dataset.col; });
+    }
+
+    function saveInvoiceColumnPreferences() {
+        try {
+            var selected = Array.prototype.slice.call(document.querySelectorAll('#invoiceForm input[name="columns"]:checked'))
+                .map(function (box) { return box.value; });
+            localStorage.setItem(invoiceColumnPrefsKey, JSON.stringify({
+                selected: selected,
+                order: invoiceColumnKeys()
+            }));
+        } catch (e) { /* Private browsing/storage-blocked browsers still work normally. */ }
+    }
+
+    function restoreInvoiceColumnPreferences() {
+        var raw;
+        try { raw = JSON.parse(localStorage.getItem(invoiceColumnPrefsKey) || 'null'); } catch (e) { raw = null; }
+        if (!raw || !Array.isArray(raw.selected) || !Array.isArray(raw.order)) return;
+
+        var available = invoiceColumnKeys();
+        var savedOrder = raw.order.filter(function (key) { return available.indexOf(key) !== -1; });
+        available.forEach(function (key) { if (savedOrder.indexOf(key) === -1) savedOrder.push(key); });
+        var head = document.querySelector('#invoiceForm thead tr');
+        var rows = document.querySelectorAll('#invoiceForm tbody tr');
+        savedOrder.forEach(function (key) {
+            var th = head && head.querySelector('th[data-col="' + key + '"]');
+            if (th) head.appendChild(th);
+            rows.forEach(function (row) {
+                var td = row.querySelector('td[data-col="' + key + '"]');
+                if (td) row.appendChild(td);
+            });
+            var chip = document.querySelector('#columnChecks .col-check[data-key="' + key + '"]');
+            if (chip) document.getElementById('columnChecks').appendChild(chip);
+        });
+        document.querySelectorAll('#invoiceForm input[name="columns"]').forEach(function (box) {
+            box.checked = raw.selected.indexOf(box.value) !== -1;
+            box.dispatchEvent(new Event('change'));
+        });
+    }
 
     function updateSummary() {
         if (!summary) return;   // no client loaded yet -> no trips block on the page
@@ -332,6 +375,10 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         box.addEventListener('change', sync);
         sync();
+    });
+    restoreInvoiceColumnPreferences();
+    document.querySelectorAll('#invoiceForm input[name="columns"]').forEach(function (box) {
+        box.addEventListener('change', saveInvoiceColumnPreferences);
     });
 
     // Load Trips needs a client. The Client box is a live-search dropdown (its real <select> is
@@ -508,6 +555,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 var chip = chips.querySelector('.col-check[data-key="' + th.dataset.col + '"]');
                 if (chip) chips.appendChild(chip);
             });
+            saveInvoiceColumnPreferences();
         }
         headRow.querySelectorAll('th[data-col]').forEach(function (th) {
             th.style.cursor = 'grab';
