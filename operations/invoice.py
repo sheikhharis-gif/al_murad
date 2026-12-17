@@ -186,11 +186,11 @@ def invoice_select(request):
             trips = trips.filter(trip_date__gte=start_date)
         if end_date:
             trips = trips.filter(trip_date__lte=end_date)
-        # Trips already on a live (uncancelled) generated invoice are locked out of this list.
+        # Keep already-invoiced trips visible for reconciliation, but mark them
+        # locked in the page so they cannot be submitted for a duplicate invoice.
         invoiced = Trip.invoiced_ids()
         trips = list(trips.order_by("trip_date", "id"))
         hidden_invoiced = sum(1 for t in trips if t.pk in invoiced)
-        trips = [t for t in trips if t.pk not in invoiced]
 
     columns = _client_columns(client) if client else []
     valid_column_keys = {column[0] for column in columns}
@@ -224,7 +224,7 @@ def invoice_select(request):
                 cells.append((key, value.strftime("%d-%b-%y"), False))
             else:
                 cells.append((key, str(value) if value not in (None, "") else "--", False))
-        trip_rows.append({"id": t.id, "total": t.freight, "cells": cells})
+        trip_rows.append({"id": t.id, "total": t.freight, "cells": cells, "invoiced": t.pk in invoiced})
 
     companies = Company.objects.filter(is_active=True).order_by("name")
     client_provider_id = None

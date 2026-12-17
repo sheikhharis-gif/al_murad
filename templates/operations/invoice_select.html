@@ -156,7 +156,7 @@
                 <div>
                     <h6 class="fw-bold mb-0 text-primary">{{ client.name }}</h6>
                     <p class="text-muted small mb-0">{{ trip_rows|length }} trip(s) found. Untick any you don't want to invoice.
-                        {% if hidden_invoiced %}<span class="text-warning fw-semibold">{{ hidden_invoiced }} already-invoiced trip(s) hidden - cancel their invoice on Invoices Status to bring them back.</span>{% endif %}</p>
+                        {% if hidden_invoiced %}<span class="text-warning fw-semibold">{{ hidden_invoiced }} already-invoiced trip(s) are shown below as locked and cannot be invoiced again.</span>{% endif %}</p>
                 </div>
                 <div class="d-flex align-items-center gap-3 flex-wrap">
                     <div class="form-check m-0">
@@ -219,7 +219,7 @@
                         {% for row in trip_rows %}
                         <tr>
                             <td><input type="checkbox" class="form-check-input trip-check" name="trip_ids" value="{{ row.id }}"
-                                       data-total="{{ row.total }}" checked></td>
+                                       data-total="{{ row.total }}" {% if row.invoiced %}disabled title="Already invoiced - cancel it from Invoices Status first"{% else %}checked{% endif %}></td>
                             {% for key, value, money in row.cells %}
                             <td data-col="{{ key }}" class="{% if money %}text-end{% endif %}">{% if key == "trip_charges" %}<span class="rate-cell" data-trip="{{ row.id }}"><span class="cell-val">{{ value }}</span> <button type="button" class="btn btn-link btn-sm p-0 ms-1 rate-edit" title="Edit - pick the Rate Category (tons + vehicle type) for this trip"><i class="bi bi-pencil-square"></i></button></span>{% else %}{{ value }}{% endif %}</td>
                             {% endfor %}
@@ -263,7 +263,7 @@
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     var all = document.getElementById('selectAllTrips');
-    var checks = document.querySelectorAll('.trip-check');
+    var checks = document.querySelectorAll('.trip-check:not(:disabled)');
     var summary = document.getElementById('selectedSummary');
     var invoiceColumnPrefsKey = 'al_murad_invoice_columns_v1';
     var invoiceFilterPrefsKey = 'al_murad_invoice_filters_v1';
