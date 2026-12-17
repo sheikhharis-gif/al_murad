@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <div class="mb-4">
+        <h3 class="fw-bold text-dark mb-1"><i class="bi bi-hourglass-split text-warning me-2"></i>Pending Invoices</h3>
+        <p class="text-muted small mb-0">Search a client to see trips that are not included in any live invoice yet.</p>
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-4 mb-3">
+        <div class="card-body p-3">
+            <form method="get" class="row g-2 align-items-end">
+                <div class="col-lg-4 col-sm-6">
+                    <label class="form-label small fw-semibold text-muted mb-1">Client</label>
+                    <select name="client" class="form-select form-select-sm searchable-select" required>
+                        <option value="">-- Select Client --</option>
+                        {% for c in clients %}<option value="{{ c.id }}" {% if client_id == c.id|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-lg-2 col-sm-6">
+                    <label class="form-label small fw-semibold text-muted mb-1">Trip Date from</label>
+                    <input type="date" name="start_date" value="{{ start_date }}" class="form-control form-control-sm">
+                </div>
+                <div class="col-lg-2 col-sm-6">
+                    <label class="form-label small fw-semibold text-muted mb-1">Trip Date to</label>
+                    <input type="date" name="end_date" value="{{ end_date }}" class="form-control form-control-sm">
+                </div>
+                <div class="col-lg-2 col-sm-6 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary btn-sm fw-bold flex-fill">Search</button>
+                    <a href="{% url 'invoice_pending' %}" class="btn btn-light btn-sm border">Clear</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {% if client %}
+    <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+        <div class="card-header bg-white border-0 py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div><h5 class="fw-bold mb-0">{{ client.name }}</h5><span class="small text-muted">{{ trips|length }} pending trip(s)</span></div>
+            <a href="{% url 'invoice_select' %}?client={{ client.id }}{% if start_date %}&start_date={{ start_date }}{% endif %}{% if end_date %}&end_date={{ end_date }}{% endif %}" class="btn btn-primary btn-sm fw-bold">
+                <i class="bi bi-file-earmark-plus me-1"></i>Generate Invoice
+            </a>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="bg-light text-muted text-uppercase"><tr><th>Trip #</th><th>Date</th><th>Vehicle #</th><th>Route</th><th class="text-end">Weight (Tons)</th><th class="text-end">Total Freight</th></tr></thead>
+                <tbody>
+                    {% for trip in trips %}
+                    <tr><td class="fw-bold">{{ trip.trip_no }}</td><td>{{ trip.trip_date|date:"d-M-y" }}</td><td>{{ trip.vehicle.vehicle_number }}</td><td>{{ trip.route }}</td><td class="text-end">{{ trip.weight|default_if_none:"--" }}</td><td class="text-end fw-bold">{{ trip.freight|floatformat:0|intcomma }}</td></tr>
+                    {% empty %}<tr><td colspan="6" class="text-center text-muted py-4">No pending trips found for this client and date range.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

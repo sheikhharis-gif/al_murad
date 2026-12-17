@@ -613,6 +613,33 @@ def invoice_cancel(request):
                                           f"Their {trip_count} trip(s) can be invoiced again.")
         return redirect(back)
 
+
+@login_required
+def invoice_pending(request):
+    """Show a client's trips that are not on any live invoice yet."""
+    client_id = (request.GET.get("client") or "").strip()
+    start = _parse_date(request.GET.get("start_date"))
+    end = _parse_date(request.GET.get("end_date"))
+    client = Client.objects.filter(pk=client_id).first() if client_id.isdigit() else None
+    trips = []
+    if client:
+        trips_qs = Trip.objects.filter(client=client).exclude(pk__in=Trip.invoiced_ids()).select_related(
+            "vehicle", "route__origin", "route__destination", "vehicle_type"
+        ).order_by("trip_date", "id")
+        if start:
+            trips_qs = trips_qs.filter(trip_date__gte=start)
+        if end:
+            trips_qs = trips_qs.filter(trip_date__lte=end)
+        trips = list(trips_qs)
+    return render(request, "operations/invoice_pending.html", {
+        "clients": Client.objects.order_by("name"),
+        "client": client,
+        "client_id": client_id,
+        "start_date": start.isoformat() if start else "",
+        "end_date": end.isoformat() if end else "",
+        "trips": trips,
+    })
+
     return render(request, "operations/invoice_cancel.html", {
         "invoices": invoices.order_by("-created_at", "-id"),
         "clients": Client.objects.order_by("name"),
