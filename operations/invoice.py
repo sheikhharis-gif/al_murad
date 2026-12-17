@@ -193,6 +193,17 @@ def invoice_select(request):
         trips = [t for t in trips if t.pk not in invoiced]
 
     columns = _client_columns(client) if client else []
+    saved_columns = request.session.get("invoice_columns") if client else None
+    saved_order = request.session.get("invoice_column_order") if client else None
+    if isinstance(saved_order, list):
+        by_key = {column[0]: column for column in columns}
+        ordered_keys = [key for key in saved_order if key in by_key]
+        ordered_keys += [key for key in by_key if key not in ordered_keys]
+        columns = [by_key[key] for key in ordered_keys]
+    active_defaults = (
+        [key for key in saved_columns if key in {column[0] for column in columns}]
+        if isinstance(saved_columns, list) else DEFAULT_COLUMNS
+    )
     trip_rows = []
     for t in trips:
         cells = []
@@ -227,7 +238,7 @@ def invoice_select(request):
         "sub_categories": ClientSubCategory.objects.filter(client__has_sub_categories=True).order_by("name"),
         "trip_rows": trip_rows,
         "columns": columns,
-        "default_columns": DEFAULT_COLUMNS,
+        "default_columns": active_defaults,
         "hidden_invoiced": hidden_invoiced,
         "tax_provinces": TAX_PROVINCES,
         "tax_settings": TaxSettings.current(),
@@ -466,6 +477,10 @@ def invoice_generate_pdf(request):
             col_keys.append(k)
     if not col_keys:
         col_keys = [k for k in DEFAULT_COLUMNS if k in by_key]
+    request.session["invoice_columns"] = col_keys
+    posted_order = [k for k in (request.POST.get("column_order") or "").split(",") if k in by_key]
+    request.session["invoice_column_order"] = posted_order or col_keys
+    request.session.modified = True
     cols = [by_key[k] for k in col_keys]
 
     trips = list(Trip.objects.filter(pk__in=trip_ids, client=client)

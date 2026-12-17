@@ -68,6 +68,7 @@
         <input type="hidden" name="start_date" value="{{ start_date }}">
         <input type="hidden" name="end_date" value="{{ end_date }}">
         <input type="hidden" name="sub_category" value="{{ sub_category }}">
+        <input type="hidden" name="column_order" id="invoiceColumnOrder" value="">
         {% for city in selected_origin_cities %}<input type="hidden" name="origin_city" value="{{ city.id }}">{% endfor %}
 
         <div class="card border-0 shadow-sm rounded-4 mb-4">
@@ -273,9 +274,12 @@ document.addEventListener('DOMContentLoaded', function () {
         try {
             var selected = Array.prototype.slice.call(document.querySelectorAll('#invoiceForm input[name="columns"]:checked'))
                 .map(function (box) { return box.value; });
+            var order = invoiceColumnKeys();
+            var orderInput = document.getElementById('invoiceColumnOrder');
+            if (orderInput) orderInput.value = order.join(',');
             localStorage.setItem(invoiceColumnPrefsKey, JSON.stringify({
                 selected: selected,
-                order: invoiceColumnKeys()
+                order: order
             }));
         } catch (e) { /* Private browsing/storage-blocked browsers still work normally. */ }
     }
@@ -300,6 +304,8 @@ document.addEventListener('DOMContentLoaded', function () {
             var chip = document.querySelector('#columnChecks .col-check[data-key="' + key + '"]');
             if (chip) document.getElementById('columnChecks').appendChild(chip);
         });
+        var orderInput = document.getElementById('invoiceColumnOrder');
+        if (orderInput) orderInput.value = savedOrder.join(',');
         document.querySelectorAll('#invoiceForm input[name="columns"]').forEach(function (box) {
             box.checked = raw.selected.indexOf(box.value) !== -1;
             box.dispatchEvent(new Event('change'));
