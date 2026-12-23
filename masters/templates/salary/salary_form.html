@@ -142,8 +142,38 @@
     </div>
 </div>
 
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const driver = document.getElementById('{{ form.driver.id_for_label }}');
+    const empId = document.getElementById('{{ form.emp_id.id_for_label }}');
+    const designation = document.getElementById('{{ form.designation.id_for_label }}');
+    if (!driver || !empId || !designation) return;
+
+    const staffMeta = {
+        {% for staff_member in form.fields.driver.queryset %}
+        '{{ staff_member.pk }}': {
+            employeeId: '{{ staff_member.employee_id|escapejs }}',
+            designation: '{{ staff_member.designation|default:"Driver"|escapejs }}'
+        }{% if not forloop.last %},{% endif %}
+        {% endfor %}
+    };
+
+    function syncStaffFields(force) {
+        const selected = staffMeta[driver.value];
+        if (!selected) return;
+        if (force || !empId.value) empId.value = selected.employeeId;
+        if (force || !designation.value) designation.value = selected.designation || 'Driver';
+    }
+
+    driver.addEventListener('change', function () { syncStaffFields(true); });
+    // This fills a preselected employee on a new entry but does not overwrite
+    // values already saved on an edit form.
+    syncStaffFields(false);
+});
+</script>
+
 <style>
-    select, input[type="text"], input[type="number"], input[type="date"] {
+    select, input[type="text"], input[type="number"], input[type="date"], input[type="month"] {
         display: block;
         width: 100%;
         padding: 0.65rem 0.9rem;

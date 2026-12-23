@@ -229,11 +229,52 @@ class StaffForm(forms.ModelForm):
 ################ SALARY ################
 
 class DriverSalaryForm(forms.ModelForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        # Salary entries should be created against a real staff member.  Keep
+        # the complete staff list available for search (including inactive
+        # staff, so old salary records remain editable).
+        self.fields["driver"].queryset = Staff.objects.all().order_by("name")
+        self.fields["driver"].widget.attrs.update({
+            "class": "form-select dropdown-search-select",
+            "data-placeholder": "Type employee name...",
+            "data-match": "contains",
+            "data-theme": "light",
+            "data-empty-text": "No matching employee",
+        })
+
+        # A salary is monthly, not a day-level entry.  The browser stores the
+        # first day of the selected month (YYYY-MM-01) while showing a month
+        # picker to the user.
+        self.fields["month"].input_formats = ["%Y-%m", "%Y-%m-%d", "%b-%y", "%b-%Y"]
+        self.fields["month"].widget = forms.DateInput(
+            format="%Y-%m",
+            attrs={"class": "form-control", "type": "month"},
+        )
+
+        self.fields["emp_id"].widget.attrs["readonly"] = "readonly"
+        self.fields["designation"].widget.attrs["readonly"] = "readonly"
+        self.fields["status"].widget.attrs["readonly"] = "readonly"
+        if not self.instance.pk and not self.initial.get("status"):
+            self.initial["status"] = "Active"
+
+    def clean(self):
+        cleaned = super().clean()
+        staff = cleaned.get("driver")
+        if staff:
+            # Derive these values server-side as well as in the browser so a
+            # manually altered/old form can never save mismatched staff data.
+            cleaned["emp_id"] = staff.employee_id
+            cleaned["designation"] = staff.designation or "Driver"
+        cleaned["status"] = cleaned.get("status") or "Active"
+        return cleaned
+
     class Meta:
         model = DriverSalary
         fields = "__all__"
         widgets = {
-            "driver": forms.Select(attrs={"class": "form-select", "autofocus": "autofocus"}),
+            "driver": forms.Select(attrs={"class": "form-select dropdown-search-select", "autofocus": "autofocus"}),
             "month": forms.DateInput(attrs={"class": "form-control datepicker"}),
             "emp_id": forms.TextInput(attrs={"class": "form-control"}),
             "designation": forms.TextInput(attrs={"class": "form-control"}),
@@ -249,7 +290,7 @@ class DriverSalaryForm(forms.ModelForm):
             "new_advance_taken": forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
             "advance_deduction": forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
             "net_payable_salary": forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
-            "status": forms.TextInput(attrs={"class": "form-control"}),
+            "status": forms.TextInput(attrs={"class": "form-control", "readonly": "readonly"}),
             "paid": forms.CheckboxInput(attrs={"class": "form-check-input"}),
         }
 
