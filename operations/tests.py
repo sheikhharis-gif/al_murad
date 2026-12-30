@@ -98,6 +98,49 @@ class TripStopoverBillingTests(TestCase):
         self.assertEqual(trip.bilty_number, "MAIN-100")
         self.assertEqual(trip.stopover_bilty_numbers[str(self.karachi.pk)], "B-KHI")
 
+    def test_save_complete_trip_with_partial_and_empty_new_rows(self):
+        self.client.force_login(self.user)
+        url = reverse("job_edit", kwargs={"job_id": self.job.job_number})
+        data = {"save_trips": "1", "trips-TOTAL_FORMS": "3", "trips-INITIAL_FORMS": "0",
+                "trips-MIN_NUM_FORMS": "0", "trips-MAX_NUM_FORMS": "1000"}
+        data.update({"trips-0-" + k: v for k, v in self.form(additional_charges="").data.items()})
+        data.update({"trips-1-trip_date": "2026-12-30", "trips-1-client": str(self.client_account.pk),
+                     "trips-1-bilty_number": "DRAFT-ONLY", "trips-1-remarks": "Continue later",
+                     "trips-2-trip_date": "2026-12-30", "trips-2-vehicle_type": str(self.vehicle_type.pk)})
+        response = self.client.post(url, data)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.job.trips.count(), 1)
+        trip = self.job.trips.get()
+        self.assertEqual(trip.bilty_number, "MAIN-100")
+        page = self.client.get(url)
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "DRAFT-ONLY")
+        draft_formset = page.context["trip_formset"]
+        self.assertEqual(len(draft_formset.extra_forms), 2)
+        self.assertEqual(draft_formset.extra_forms[0].initial["bilty_number"], "DRAFT-ONLY")
+        # Completing the draft later saves precisely that row, not the prior trip twice.
+        data = {"save_trips": "1", "trips-TOTAL_FORMS": "3", "trips-INITIAL_FORMS": "1",
+                "trips-MIN_NUM_FORMS": "0", "trips-MAX_NUM_FORMS": "1000"}
+        data.update({"trips-0-" + k: v for k, v in self.form(instance=trip).data.items()})
+        data["trips-0-id"] = str(trip.pk)
+        data.update({"trips-1-" + k: v for k, v in self.form(bilty_number="DRAFT-ONLY").data.items()})
+        data["trips-2-trip_date"] = "2026-12-30"
+        result = self.client.post(url, data)
+        self.assertEqual(result.status_code, 302)
+        self.assertEqual(self.job.trips.count(), 2)
+        self.assertTrue(self.job.trips.filter(bilty_number="DRAFT-ONLY").exists())
+
+    def test_complete_but_invalid_trip_is_not_silently_accepted(self):
+        self.client.force_login(self.user)
+        url = reverse("job_edit", kwargs={"job_id": self.job.job_number})
+        data = {"save_trips": "1", "trips-TOTAL_FORMS": "1", "trips-INITIAL_FORMS": "0",
+                "trips-MIN_NUM_FORMS": "0", "trips-MAX_NUM_FORMS": "1000"}
+        data.update({"trips-0-" + k: v for k, v in self.form(additional_charges="bad").data.items()})
+        response = self.client.post(url, data)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("additional_charges", response.context["trip_formset"].forms[0].errors)
+        self.assertEqual(self.job.trips.count(), 0)
+
     def test_blank_extra_stop_rows_do_not_block_save(self):
         trip = self.save_form(self.form(extra_stopover_cities=["", str(self.other.pk), ""]))
         self.assertEqual(trip.extra_stopover_cities.count(), 1)

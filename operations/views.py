@@ -293,6 +293,7 @@ def job_edit(request, job_id):
     job = get_object_or_404(Job, job_number=job_id)
     expense, _ = JobExpense.objects.get_or_create(job=job)
     is_rental = job.is_rental
+    draft_key = f"trip_drafts_{job.pk}"
 
     if request.method == "POST":
         if "save_job" in request.POST:
@@ -305,11 +306,27 @@ def job_edit(request, job_id):
             return redirect("job_edit", job_id=job.job_number)
 
         if "save_trips" in request.POST:
-            trip_formset = TripFormSet(request.POST, instance=job, prefix="trips")
+            trip_formset = TripFormSet(request.POST, instance=job, prefix="trips", allow_incomplete_drafts=True)
             if trip_formset.is_valid():
+                drafts = trip_formset.pending_draft_initials()
                 before = set(job.trips.values_list("pk", flat=True))
-                trip_formset.save()
-                messages.success(request, "Saved - trips updated.")
+                with transaction.atomic():
+                    saved = trip_formset.save()
+                if saved or trip_formset.deleted_objects:
+                    messages.success(request, "Saved - trips updated.")
+                else:
+                    messages.info(request, "No complete changed trips to save yet.")
+                if drafts:
+                    # Hold only the operator's own submitted new rows temporarily
+                    # through this job's redirect. They are not saved trip records.
+                    request.session[draft_key] = drafts
+                    substantive = [d for d in drafts if any(d.get(f) for f in
+                                  ("client", "route", "bilty_number", "weight", "remarks", "stopover_city",
+                                   "rental_vehicle_number", "empty_trip", "extra_stopover_cities"))]
+                    if substantive:
+                        messages.info(request, "Incomplete new rows remain unsaved below. Fill them when ready.")
+                else:
+                    request.session.pop(draft_key, None)
                 # Trips created by this save: their Trip #s are shown in a pop-up to copy.
                 new_nos = list(job.trips.exclude(pk__in=before).order_by("pk").values_list("trip_no", flat=True))
                 if new_nos:
@@ -355,7 +372,12 @@ def job_edit(request, job_id):
             return redirect("job_edit", job_id=job.job_number)
 
     job_form = JobForm(instance=job)
-    trip_formset = TripFormSet(instance=job, prefix="trips", lock_existing=True)
+    drafts = request.session.pop(draft_key, []) if request.method == "GET" else []
+    trip_formset = TripFormSet(instance=job, prefix="trips", lock_existing=True, initial=drafts)
+    if drafts:
+        # Retain the same number of unfinished rows rather than growing them
+        # after every save. Form construction is lazy until the template renders.
+        trip_formset.extra = max(1, len(drafts))
     expense_form = JobExpenseForm(instance=expense, rental=is_rental, pool=job.rental_pool)
     fuel_formset = JobFuelEntryFormSet(instance=job, prefix="fuel")
 

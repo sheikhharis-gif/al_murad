@@ -620,7 +620,9 @@
         function syncStopoverVisibility(block) {
             // Stopover controls remain available even before selecting the client
             // or when that client does not yet have a configured stopover tariff.
-            block.querySelectorAll('.stopover-col').forEach(function(c){c.style.display='';});
+            block.querySelectorAll('.stopover-col:not(.route-comparison)').forEach(function(c){c.style.display='';});
+            var panel=block.querySelector('.route-comparison');
+            if (panel) panel.style.display=stopoverSelects(block).some(function(sel){return !!sel.value;})?'':'none';
         }
         function renderStopovers(block, reprice) {
             var selects = stopoverSelects(block), main = selects[0];
@@ -929,11 +931,15 @@
 
         function renderRouteComparison(blk) {
             var panel = blk.querySelector('.route-comparison'), route = blk.querySelector('select[name$="-route"]');
-            if (!panel || !route || panel.style.display==='none') return;
+            if (!panel || !route) return;
             var body=panel.querySelector('.route-comparison-rows'), note=panel.querySelector('.route-comparison-note');
+            var stops=stopoverSelects(blk);
+            var show=stops.some(function(sel){return !!sel.value;});
+            panel.style.display=show?'':'none';
             body.replaceChildren();
+            if (!show) return;
             var selectedRoute=route.options[route.selectedIndex], origin=selectedRoute && selectedRoute.dataset.origin;
-            var stops=stopoverSelects(blk), used=new Set(stops.map(function(s){return s.value;}).filter(Boolean));
+            var used=new Set(stops.map(function(s){return s.value;}).filter(Boolean));
             var candidates=new Map(), inconsistent=new Set();
             Array.from(route.options).forEach(function(opt) {
                 if (!origin || !opt.value || opt.dataset.origin !== origin || !opt.dataset.destination) return;

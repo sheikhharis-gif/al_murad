@@ -301,6 +301,7 @@ class TripForm(forms.ModelForm):
         }))
 
     rental_pool = False  # set by the formset for a monthly rental job
+    allow_incomplete_draft = False  # set only on new rows in the job-sheet formset
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -466,9 +467,65 @@ class TripForm(forms.ModelForm):
     # validation (its time default moves on by the time the page is saved).
     AUTO_FILLED = {"trip_date", "reached_at", "departed_at", "arrived_at", "delivered_at", "vehicle_type", "stopover_bilty_numbers"}
 
+    def posted_value(self, name):
+        if name not in self.fields:
+            return None
+        return self.fields[name].widget.value_from_datadict(self.data, self.files, self.add_prefix(name))
+
+    def incomplete_draft(self):
+        """Only defer NEW rows with missing essentials; invalid nonblank values still validate."""
+        if not self.allow_incomplete_draft or self.instance.pk or not self.is_bound:
+            return False
+        def missing(name):
+            value = self.posted_value(name)
+            return value is None or (isinstance(value, str) and not value.strip())
+        if missing("trip_date") or missing("route"):
+            return True
+        if not self.posted_value("empty_trip"):
+            if missing("client"):
+                return True
+            raw_client = self.posted_value("client")
+            # A client requiring a sub-category is incomplete until selected.
+            if missing("sub_category") and str(raw_client).isdigit():
+                if ClientSubCategory.objects.filter(client_id=raw_client, client__has_sub_categories=True).exists():
+                    return True
+        if self.rental_pool:
+            if missing("rental_vehicle_number"):
+                return True
+            if missing("vehicle_type"):
+                number = str(self.posted_value("rental_vehicle_number")).strip().upper()
+                if not Vehicle.objects.filter(vehicle_number=number, vehicle_type__isnull=False).exists():
+                    return True
+        elif "vehicle" in self.fields:
+            if missing("vehicle"):
+                return True
+            raw_vehicle = self.posted_value("vehicle")
+            if missing("vehicle_type") and str(raw_vehicle).isdigit():
+                if Vehicle.objects.filter(pk=raw_vehicle, vehicle_type__isnull=True).exists():
+                    return True
+        return False
+
+    def draft_initial(self):
+        """Restore the submitted unsaved row after the redirect, never write it as a Trip."""
+        result = {}
+        for name in self.fields:
+            if name in {"id", "job", "DELETE", "ORDER"}:
+                continue
+            value = self.posted_value(name)
+            if name == "stopover_bilty_numbers":
+                try:
+                    value = json.loads(value) if value else {}
+                except (ValueError, TypeError):
+                    value = {}
+            if value is not None:
+                result[name] = value
+        return result
+
     def has_changed(self):
         if self.instance.pk:
             return super().has_changed()
+        if self.incomplete_draft():
+            return False
         auto = set(self.AUTO_FILLED)
         # An untouched cloned row may carry a blank in place of the default 0.
         if self.data.get(self.add_prefix("additional_charges"), "") in ("", None):
@@ -477,12 +534,19 @@ class TripForm(forms.ModelForm):
 
 
 class BaseTripFormSet(forms.BaseInlineFormSet):
-    def __init__(self, *args, lock_existing=False, **kwargs):
+    def __init__(self, *args, lock_existing=False, allow_incomplete_drafts=False, **kwargs):
         self.lock_existing = lock_existing
+        self.allow_incomplete_drafts = allow_incomplete_drafts
         super().__init__(*args, **kwargs)
+
+    def pending_draft_initials(self):
+        # Do not keep deliberately deleted rows or rows that were actually saved.
+        return [form.draft_initial() for form in self.extra_forms
+                if form.incomplete_draft() and not form.posted_value("DELETE")]
 
     def _construct_form(self, i, **kwargs):
         form = super()._construct_form(i, **kwargs)
+        form.allow_incomplete_draft = self.allow_incomplete_drafts and i >= self.initial_form_count()
         form.rental_pool = bool(getattr(self.instance, "rental_pool", False))
         if not form.rental_pool:
             # only a monthly rental job's trips carry their own vehicle # and expenses
