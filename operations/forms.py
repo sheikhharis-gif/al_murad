@@ -211,7 +211,7 @@ class TripForm(forms.ModelForm):
         fields = [
             "trip_date", "auto_times", "client", "empty_trip", "sub_category", "bilty_number", "weight", "route", "vehicle_type", "rate_vehicle_type", "rate_weight",
             "reached_at", "departed_at", "arrived_at", "delivered_at",
-            "stopover_city", "extra_stopover_cities", "stopover_charges", "additional_charges", "remarks",
+            "stopover_city", "extra_stopover_cities", "stopover_bilty_numbers", "stopover_charges", "additional_charges", "remarks",
             "trip_fare", "trip_fuel", "trip_weighbridge", "trip_loading", "trip_offloading",
         ]
         widgets = {
@@ -254,6 +254,7 @@ class TripForm(forms.ModelForm):
             "arrived_at": forms.DateTimeInput(attrs={"class": "form-control form-control-sm datetimepicker"}, format="%Y-%m-%d %H:%M"),
             "delivered_at": forms.DateTimeInput(attrs={"class": "form-control form-control-sm datetimepicker"}, format="%Y-%m-%d %H:%M"),
             "stopover_city": StopoverCitySelect(attrs={"class": "form-select form-select-sm trip-stopover-city"}),
+            "stopover_bilty_numbers": forms.HiddenInput(attrs={"class": "trip-stopover-bilties"}),
             "stopover_charges": forms.NumberInput(attrs={
                 "class": "form-control form-control-sm trip-stopover-charges", "step": "0.01", "placeholder": "Auto",
             }),
@@ -392,10 +393,37 @@ class TripForm(forms.ModelForm):
             elif charges is None:
                 # Charges left blank = the Stopover Rates table's amount for EVERY stop, added up.
                 vt = cleaned.get("vehicle_type")
-                cleaned["stopover_charges"] = sum(
-                    (stopover_amount(client.pk if client else None, vt.pk if vt else None, c) or Decimal(0)
-                     for c in [city] + extras), Decimal(0))
+                amounts = [stopover_amount(client.pk if client else None, vt.pk if vt else None, c)
+                           for c in [city] + extras]
+                if any(a is None for a in amounts):
+                    self.add_error("stopover_charges", "A stopover has no configured rate. Enter the confirmed total.")
+                else:
+                    cleaned["stopover_charges"] = sum(amounts, Decimal(0))
         cleaned["extra_stopover_cities"] = City.objects.filter(pk__in=[c.pk for c in extras])
+
+        # Keep one optional Bilty # per selected city; removing/changing a stop
+        # removes its old number, without changing the main trip Bilty #.
+        raw = cleaned.get("stopover_bilty_numbers")
+        # An older open browser might submit without the newly added field.
+        if self.instance.pk and self.add_prefix("stopover_bilty_numbers") not in self.data:
+            raw = self.instance.stopover_bilty_numbers
+        if "stopover_bilty_numbers" not in self.errors:
+            if raw is None:
+                raw = {}
+            if not isinstance(raw, dict):
+                self.add_error("stopover_bilty_numbers", "Invalid stopover Bilty numbers.")
+            else:
+                allowed = {str(c.pk) for c in ([city] + extras if city else [])}
+                bilties = {}
+                for key, value in raw.items():
+                    if key not in allowed:
+                        continue
+                    if not isinstance(value, str) or len(value.strip()) > 50:
+                        self.add_error("stopover_bilty_numbers", "Each stopover Bilty # must be at most 50 characters.")
+                        break
+                    if value.strip():
+                        bilties[key] = value.strip()
+                cleaned["stopover_bilty_numbers"] = bilties
         return cleaned
 
     def clean_remarks(self):
@@ -404,7 +432,7 @@ class TripForm(forms.ModelForm):
     # Pre-filled on new rows, so on their own they don't count as "the user
     # filled this row in" - otherwise an untouched blank row would fail
     # validation (its time default moves on by the time the page is saved).
-    AUTO_FILLED = {"trip_date", "reached_at", "departed_at", "arrived_at", "delivered_at", "vehicle_type"}
+    AUTO_FILLED = {"trip_date", "reached_at", "departed_at", "arrived_at", "delivered_at", "vehicle_type", "stopover_bilty_numbers"}
 
     def has_changed(self):
         if self.instance.pk:

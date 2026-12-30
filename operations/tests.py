@@ -1,3 +1,101 @@
-from django.test import TestCase
+import json
+from decimal import Decimal
 
-# Create your tests here.
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.urls import reverse
+
+from masters.models import City, Client, Route, StopoverRate, Vehicle, VehicleType
+from .forms import TripForm
+from .models import Job, Trip
+
+
+class TripStopoverBillingTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = get_user_model().objects.create_user(username="operator")
+        cls.client_account = Client.objects.create(name="Stopover client", has_stopover=True)
+        cls.vehicle_type = VehicleType.objects.create(name="TEST 20FT")
+        cls.vehicle = Vehicle.objects.create(vehicle_number="TEST-101", vehicle_type=cls.vehicle_type)
+        cls.job = Job.objects.create(vehicle=cls.vehicle)
+        cls.karachi = City.objects.create(name="Karachi", code="KHI", latitude=24, longitude=67)
+        cls.other = City.objects.create(name="Hyderabad", code="HYD", latitude=25, longitude=68)
+        cls.unselected = City.objects.create(name="Multan", code="MLT", latitude=30, longitude=71)
+        cls.route = Route.objects.create(origin=cls.karachi, destination=cls.other, distance_km=160)
+        StopoverRate.objects.create(client=cls.client_account, vehicle_type=cls.vehicle_type, zone="KHI", amount=Decimal("1000"))
+        StopoverRate.objects.create(client=cls.client_account, vehicle_type=cls.vehicle_type, zone="OTHER", amount=Decimal("3000"))
+
+    def form(self, instance=None, **override):
+        data = {
+            "trip_date": "2026-12-30", "auto_times": "on",
+            "client": str(self.client_account.pk), "route": str(self.route.pk),
+            "vehicle_type": str(self.vehicle_type.pk), "weight": "4",
+            "bilty_number": "MAIN-100", "stopover_city": str(self.karachi.pk),
+            "extra_stopover_cities": [str(self.other.pk)],
+            "stopover_bilty_numbers": json.dumps({str(self.karachi.pk): "B-KHI", str(self.other.pk): "B-HYD"}),
+            "stopover_charges": "", "additional_charges": "0", "remarks": "",
+        }
+        data.update(override)
+        if data.get("stopover_bilty_numbers") is None:
+            data.pop("stopover_bilty_numbers", None)
+        instance = instance or Trip(job=self.job, vehicle=self.vehicle)
+        form = TripForm(data=data, instance=instance)
+        del form.fields["vehicle"]
+        return form
+
+    def save_form(self, form):
+        self.assertTrue(form.is_valid(), form.errors.as_json())
+        return form.save()
+
+    def test_bilty_per_stop_and_total_persist(self):
+        trip = self.save_form(self.form()); trip.refresh_from_db()
+        self.assertEqual(trip.bilty_number, "MAIN-100")
+        self.assertEqual(trip.stopover_bilty_numbers, {str(self.karachi.pk): "B-KHI", str(self.other.pk): "B-HYD"})
+        self.assertEqual(trip.stopover_charges, Decimal("4000"))
+        self.assertEqual(trip.freight, Decimal("4000"))
+
+    def test_unselected_bilty_removed_and_duplicate_not_charged_twice(self):
+        form = self.form(extra_stopover_cities=[str(self.karachi.pk), str(self.other.pk), str(self.other.pk)],
+                         stopover_bilty_numbers=json.dumps({str(self.karachi.pk): "K", str(self.other.pk): "H", str(self.unselected.pk): "ignore"}))
+        trip = self.save_form(form); trip.refresh_from_db()
+        self.assertEqual(trip.stopover_charges, Decimal("4000"))
+        self.assertEqual(trip.extra_stopover_cities.count(), 1)
+        self.assertNotIn(str(self.unselected.pk), trip.stopover_bilty_numbers)
+
+    def test_edit_and_remove_a_stop(self):
+        trip = self.save_form(self.form())
+        trip = self.save_form(self.form(instance=trip, extra_stopover_cities=[]))
+        trip.refresh_from_db()
+        self.assertEqual(trip.stopover_bilty_numbers, {str(self.karachi.pk): "B-KHI"})
+        self.assertEqual(trip.stopover_charges, Decimal("1000"))
+
+    def test_old_browser_post_preserves_existing_map(self):
+        trip = self.save_form(self.form())
+        trip = self.save_form(self.form(instance=trip, stopover_bilty_numbers=None))
+        trip.refresh_from_db()
+        self.assertEqual(trip.stopover_bilty_numbers[str(self.other.pk)], "B-HYD")
+
+    def test_invalid_bilty_rejected(self):
+        form = self.form(stopover_bilty_numbers=json.dumps({str(self.karachi.pk): "X" * 51}))
+        self.assertFalse(form.is_valid())
+        self.assertIn("stopover_bilty_numbers", form.errors)
+
+    def test_missing_configured_amount_requires_manual_total(self):
+        StopoverRate.objects.filter(client=self.client_account, zone="OTHER").delete()
+        form = self.form()
+        self.assertFalse(form.is_valid())
+        self.assertIn("stopover_charges", form.errors)
+        trip = self.save_form(self.form(stopover_charges="5500"))
+        self.assertEqual(trip.stopover_charges, Decimal("5500"))
+
+    def test_saved_job_sheet_renders_bilty_map_and_pricing(self):
+        trip = self.save_form(self.form())
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("job_edit", kwargs={"job_id": self.job.job_number}))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Stopover Bilty #")
+        self.assertContains(response, "Configured Charge")
+        self.assertContains(response, "Lower configured options")
+        self.assertContains(response, "B-KHI")
+        self.assertContains(response, "B-HYD")
+        self.assertContains(response, 'id="trip-%s"' % trip.pk)

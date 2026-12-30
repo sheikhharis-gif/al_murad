@@ -236,6 +236,8 @@ class Trip(models.Model):
     # always the TOTAL for every stop, so freight and invoices need no other change.
     extra_stopover_cities = models.ManyToManyField(
         "masters.City", blank=True, related_name="extra_stopover_trips", verbose_name="More stopover cities")
+    # Bilty numbers belong to each unique stopover city, independent of the trip Bilty #.
+    stopover_bilty_numbers = models.JSONField(default=dict, blank=True)
     stopover_charges = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     additional_charges = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     # Monthly rental job: this trip's own expenses (each trip can be a different

@@ -281,22 +281,41 @@
                             </div>
                         </div>
                         {% endif %}
-                        <div class="row g-2 mt-1 align-items-end">
-                            <div class="col-md-2 stopover-col">
-                                <label class="form-label x-small fw-bold mb-1">Stopover City</label>
-                                {{ tf.stopover_city }}
-                                {# more stops: dropdowns are added here by the page script (named like the form field) #}
+                        <div class="row g-2 mt-2 align-items-start">
+                            <div class="col-md-8 stopover-col">
+                                {{ tf.stopover_bilty_numbers }}
+                                <div class="stopover-primary stopover-item border rounded-3 p-2 bg-white">
+                                    <div class="row g-2 align-items-end">
+                                        <div class="col-md-5">
+                                            <label class="form-label x-small fw-bold mb-1 stopover-city-label">Stopover City</label>
+                                            {{ tf.stopover_city }}
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label x-small fw-bold mb-1">Stopover Bilty #</label>
+                                            <input type="text" maxlength="50" class="form-control form-control-sm trip-stopover-bilty" placeholder="Bilty #" aria-label="Stopover Bilty number" {% if tf.locked %}disabled{% endif %}>
+                                        </div>
+                                        <div class="col-md-3">
+                                            <label class="form-label x-small fw-bold mb-1">Configured Charge</label>
+                                            <div class="stopover-price fw-bold small py-1" aria-live="polite">--</div>
+                                        </div>
+                                    </div>
+                                    <div class="stopover-suggestions x-small mt-1" aria-live="polite"></div>
+                                </div>
                                 <div class="stopover-extras" data-name="{{ tf.extra_stopover_cities.html_name }}"
                                      data-initial="{% for v in tf.extra_stopover_cities.value %}{{ v.pk|default:v }},{% endfor %}"></div>
                                 <button type="button" class="btn btn-link btn-sm p-0 mt-1 fw-bold add-stop text-decoration-none"
                                         title="Trip with more than one stopover city"><i class="bi bi-plus-circle me-1"></i>Add stop</button>
                                 {% if tf.stopover_city.errors %}<div class="text-danger small mt-1">{{ tf.stopover_city.errors.0 }}</div>{% endif %}
+                                {% if tf.stopover_bilty_numbers.errors %}<div class="text-danger small mt-1">{{ tf.stopover_bilty_numbers.errors.0 }}</div>{% endif %}
                             </div>
-                            <div class="col-md-2 stopover-col">
+                            <div class="col-md-4 stopover-col">
                                 <label class="form-label x-small fw-bold mb-1">Stopover Charges <span class="text-muted fw-normal">(all stops)</span></label>
                                 {{ tf.stopover_charges }}
+                                <div class="stopover-total-note x-small text-muted mt-1" aria-live="polite"></div>
                                 {% if tf.stopover_charges.errors %}<div class="text-danger small mt-1">{{ tf.stopover_charges.errors.0 }}</div>{% endif %}
                             </div>
+                        </div>
+                        <div class="row g-2 mt-1 align-items-end">
                             <div class="col-md-2">
                                 <label class="form-label x-small fw-bold mb-1">Additional Charges</label>
                                 {{ tf.additional_charges }}
@@ -559,10 +578,33 @@
             if (e.target.matches('select[name$="-vehicle"]')) syncVehicleType(e.target.closest('.trip-block'));
         });
 
-        // Stopover Charges: filled in from the Stopover Rates table (vehicle
-        // type x city band) when the stopover city / vehicle type is chosen.
-        // Typing a value yourself overrides it for that trip.
-        // Only clients flagged "Has Stopover Charges" show the two fields.
+        // Stopover tariffs are per client and actual vehicle type, in two city bands.
+        // Quote only configured rates. Suggestions are price comparisons, not route changes.
+        function stopoverSelects(block) {
+            return Array.from(block.querySelectorAll('select.trip-stopover-city, select.trip-stopover-extra'));
+        }
+        function stopoverBilties(block) {
+            var field = block.querySelector('input.trip-stopover-bilties'), value = {};
+            try { value = JSON.parse(field.value || '{}'); } catch (err) {}
+            return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+        }
+        function stopoverRates(block) {
+            var client = block.querySelector('select[name$="-client"]');
+            var vt = block.querySelector('select[name$="-vehicle_type"]');
+            var amt = block.querySelector('input.trip-stopover-charges'), rates = {};
+            try { rates = JSON.parse(amt.getAttribute('data-rates') || '{}'); } catch (err) {}
+            return ((rates[client ? client.value : ''] || {})[vt ? vt.value : ''] || {});
+        }
+        function stopoverPrice(rates, opt) {
+            if (!opt || !opt.value) return null;
+            var raw = rates[opt.getAttribute('data-zone')];
+            if (raw === undefined || raw === null || raw === '') return null;
+            var n = Number(raw);
+            return Number.isFinite(n) && n >= 0 ? n : null;
+        }
+        function stopoverMoney(n) {
+            return 'PKR ' + n.toLocaleString('en-PK', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        }
         function syncStopoverVisibility(block) {
             var client = block.querySelector('select[name$="-client"]');
             var city = block.querySelector('select.trip-stopover-city');
@@ -571,90 +613,143 @@
             var opt = client.options[client.selectedIndex];
             var enabled = !!opt && opt.getAttribute('data-stopover') === '1';
             var hasValue = !!city.value || (parseFloat(amt.value) || 0) > 0;
-            var show = enabled || hasValue;
-            block.querySelectorAll('.stopover-col').forEach(function (c) { c.style.display = show ? '' : 'none'; });
+            block.querySelectorAll('.stopover-col').forEach(function (c) { c.style.display = enabled || hasValue ? '' : 'none'; });
         }
-        function syncStopover(block) {
-            var client = block.querySelector('select[name$="-client"]');
-            var city = block.querySelector('select.trip-stopover-city');
+        function renderStopovers(block, reprice) {
+            var selects = stopoverSelects(block), main = selects[0];
             var amt = block.querySelector('input.trip-stopover-charges');
-            var vt = block.querySelector('select[name$="-vehicle_type"]');
-            if (!city || !amt) return;
-            if (amt.dataset.manual === '1' && amt.value !== '') return;
-            if (!city.value) { amt.value = ''; return; }
-            var rates = {};
-            try { rates = JSON.parse(amt.getAttribute('data-rates') || '{}'); } catch (err) {}
-            // every stop (the first one + the added ones) is charged and the amounts added up
-            var total = null;
-            [city].concat(Array.prototype.slice.call(block.querySelectorAll('select.trip-stopover-extra'))).forEach(function (c) {
-                if (!c.value) return;
-                var zone = c.options[c.selectedIndex].getAttribute('data-zone');
-                var v = ((rates[client ? client.value : ''] || {})[vt ? vt.value : ''] || {})[zone];
-                if (v !== undefined) total = (total || 0) + parseFloat(v);
+            var field = block.querySelector('input.trip-stopover-bilties');
+            var note = block.querySelector('.stopover-total-note');
+            if (!main || !amt || !field) return;
+            var rates = stopoverRates(block), old = stopoverBilties(block), kept = {};
+            var selected = new Set(selects.filter(function (s) { return !!s.value; }).map(function (s) { return s.value; }));
+            var locked = block.dataset.locked === '1', seen = new Set(), total = 0, missing = 0;
+            var all = Array.from(main.options).filter(function (o) { return !!o.value; });
+            selects.forEach(function (sel) {
+                var row = sel.closest('.stopover-item'), inp = row.querySelector('.trip-stopover-bilty');
+                var price = row.querySelector('.stopover-price'), suggestions = row.querySelector('.stopover-suggestions');
+                var remove = row.querySelector('.stopover-remove');
+                var id = sel.value, opt = sel.options[sel.selectedIndex], n = stopoverPrice(rates, opt);
+                var duplicate = !!id && seen.has(id);
+                Array.from(sel.options).forEach(function (o) { o.disabled = !!o.value && o.value !== id && selected.has(o.value); });
+                inp.disabled = locked || !id;
+                if (remove) remove.disabled = locked;
+                inp.value = id && typeof old[id] === 'string' ? old[id] : '';
+                if (id && inp.value) kept[id] = inp.value;
+                price.className = 'stopover-price fw-bold small py-1';
+                suggestions.className = 'stopover-suggestions x-small mt-1';
+                suggestions.textContent = '';
+                if (!id) { price.textContent = '--'; return; }
+                if (duplicate) { price.textContent = 'Duplicate city'; price.classList.add('text-danger'); return; }
+                seen.add(id);
+                if (n === null) {
+                    price.textContent = 'Rate not configured'; price.classList.add('text-warning');
+                    suggestions.textContent = 'Confirm the charge manually; this is not a zero-rate stop.';
+                    missing++; return;
+                }
+                total += n;
+                price.textContent = stopoverMoney(n);
+                var alternatives = all.filter(function (o) { return !selected.has(o.value); })
+                    .map(function (o) { return {name: o.textContent.trim(), amount: stopoverPrice(rates, o)}; })
+                    .filter(function (o) { return o.amount !== null && o.amount < n; })
+                    .sort(function (a,b) { return a.amount-b.amount || a.name.localeCompare(b.name); }).slice(0,3);
+                if (alternatives.length) {
+                    price.classList.add('text-danger');
+                    suggestions.classList.add('text-danger');
+                    suggestions.textContent = 'Higher charge. Lower configured options: ' + alternatives.map(function (o) {
+                        return o.name + ' (' + stopoverMoney(o.amount) + ', save ' + stopoverMoney(n-o.amount) + ')';
+                    }).join(' · ') + '. Price only; confirm actual route/customer requirements.';
+                } else { price.classList.add('text-success'); }
             });
-            amt.value = total === null ? '' : total;
+            field.value = JSON.stringify(kept);
+            var add = block.querySelector('.add-stop');
+            if (add) add.disabled = locked || !main.value;
+            var manual = amt.dataset.manual === '1' && amt.value !== '';
+            if (reprice && !locked && !main.value) {
+                amt.value = ''; delete amt.dataset.manual; manual = false;
+            } else if (reprice && !locked && !manual) {
+                amt.value = missing ? '' : total.toFixed(2);
+            }
+            if (note) {
+                note.textContent = missing ? 'One or more rates are missing. Enter a confirmed total.'
+                    : selected.size ? 'Configured total: ' + stopoverMoney(total) +
+                    (manual || (!reprice && amt.value !== '' && Number(amt.value) !== total) ? ' (saved/manual total may differ).' : '')
+                    : '';
+                note.classList.toggle('text-danger', !!missing);
+            }
         }
-        // More than one stopover city: "Add stop" adds another dropdown (same city list) under the first.
+        function syncStopover(block) { renderStopovers(block, true); }
+        // Clone only the stop row; its Bilty editor is linked by city ID in the hidden map.
         function addStop(block, value) {
             var main = block.querySelector('select.trip-stopover-city');
+            var primary = block.querySelector('.stopover-primary');
             var box = block.querySelector('.stopover-extras');
-            if (!main || !box) return;
-            var row = document.createElement('div');
-            row.className = 'input-group input-group-sm mt-1';
-            var sel = main.cloneNode(true);
-            sel.removeAttribute('id');
-            sel.name = box.dataset.name;
+            if (!main || !primary || !box) return;
+            var row = primary.cloneNode(true);
+            row.classList.remove('stopover-primary'); row.classList.add('mt-1');
+            var sel = row.querySelector('select.trip-stopover-city');
+            sel.removeAttribute('id'); sel.name = box.dataset.name;
             sel.className = 'form-select form-select-sm trip-stopover-extra';
             sel.options[0].textContent = '--- Another stop ---';
             sel.value = value || '';
+            row.querySelector('.stopover-city-label').textContent = 'Additional Stopover City';
+            row.querySelector('.trip-stopover-bilty').value = '';
+            row.querySelector('.stopover-price').textContent = '--';
+            row.querySelector('.stopover-suggestions').textContent = '';
             var x = document.createElement('button');
-            x.type = 'button'; x.className = 'btn btn-outline-danger'; x.title = 'Remove this stop'; x.innerHTML = '&times;';
-            x.addEventListener('click', function () { row.remove(); syncStopover(block); });
-            row.appendChild(sel); row.appendChild(x);
-            box.appendChild(row);
-            return sel;
+            x.type='button'; x.className='btn btn-outline-danger btn-sm mt-1 stopover-remove';
+            x.textContent='Remove stop'; x.disabled=block.dataset.locked==='1';
+            row.appendChild(x); box.appendChild(row); return sel;
         }
         document.querySelectorAll('.trip-block').forEach(function (blk) {
             var box = blk.querySelector('.stopover-extras');
             if (!box) return;
-            (box.dataset.initial || '').split(',').filter(Boolean).forEach(function (id) { addStop(blk, id); });
-        });
-        document.getElementById('trip-formset').addEventListener('click', function (e) {
-            var b = e.target.closest('button.add-stop');
-            if (!b) return;
-            var blk = b.closest('.trip-block');
-            var main = blk.querySelector('select.trip-stopover-city');
-            if (!main.value) { main.focus(); return; }   // the first stop comes first
-            var sel = addStop(blk, ''); if (sel) sel.focus();
+            (box.dataset.initial || '').split(',').filter(Boolean).forEach(function (id) { addStop(blk,id); });
+            syncStopoverVisibility(blk); renderStopovers(blk,false);
         });
         var tripFormset = document.getElementById('trip-formset');
-        document.querySelectorAll('.trip-block').forEach(syncStopoverVisibility);
+        tripFormset.addEventListener('click', function (e) {
+            var b = e.target.closest('button.add-stop, button.stopover-remove');
+            if (!b || b.disabled) return;
+            var blk = b.closest('.trip-block');
+            if (blk.dataset.locked === '1') return;
+            if (b.matches('.stopover-remove')) {
+                b.closest('.stopover-item').remove(); syncStopover(blk); return;
+            }
+            if (!blk.querySelector('.trip-stopover-city').value) return;
+            var sel = addStop(blk,''); syncStopover(blk); if (sel) sel.focus();
+        });
         tripFormset.addEventListener('change', function (e) {
             var blk = e.target.closest('.trip-block');
             if (!blk) return;
             if (e.target.matches('select[name$="-client"]')) {
-                // Switching client: stopover charges are per client, so a client
-                // without them loses this row's stopover; otherwise re-price it.
-                var opt = e.target.options[e.target.selectedIndex];
+                var opt=e.target.options[e.target.selectedIndex];
                 if (!(opt && opt.getAttribute('data-stopover') === '1')) {
-                    blk.querySelector('select.trip-stopover-city').value = '';
-                    blk.querySelectorAll('.stopover-extras').forEach(function (b) { b.innerHTML = ''; });
-                    var a = blk.querySelector('input.trip-stopover-charges');
-                    a.value = ''; delete a.dataset.manual;
+                    blk.querySelector('select.trip-stopover-city').value='';
+                    blk.querySelectorAll('.stopover-extras').forEach(function (b) { b.innerHTML=''; });
+                    var a=blk.querySelector('input.trip-stopover-charges'); a.value=''; delete a.dataset.manual;
                 }
-                syncStopover(blk);
-                syncStopoverVisibility(blk);
+                syncStopover(blk); syncStopoverVisibility(blk);
             } else if (e.target.matches('select.trip-stopover-city, select.trip-stopover-extra, select[name$="-vehicle_type"]')) {
                 if (e.target.matches('select.trip-stopover-city') && !e.target.value) {
-                    blk.querySelectorAll('.stopover-extras').forEach(function (b) { b.innerHTML = ''; });   // no first stop, no more stops
+                    blk.querySelectorAll('.stopover-extras').forEach(function (b) { b.innerHTML=''; });
                 }
                 syncStopover(blk);
             }
         });
         tripFormset.addEventListener('input', function (e) {
-            if (e.target.matches('input.trip-stopover-charges')) e.target.dataset.manual = '1';
+            var blk=e.target.closest('.trip-block');
+            if (!blk) return;
+            if (e.target.matches('input.trip-stopover-charges')) {
+                e.target.dataset.manual='1'; renderStopovers(blk,false);
+            } else if (e.target.matches('.trip-stopover-bilty')) {
+                var sel=e.target.closest('.stopover-item').querySelector('select');
+                if (!sel || !sel.value) return;
+                var data=stopoverBilties(blk);
+                if (e.target.value.trim()) data[sel.value]=e.target.value; else delete data[sel.value];
+                blk.querySelector('.trip-stopover-bilties').value=JSON.stringify(data);
+            }
         });
-
 
         function wireAddRow(buttonId, containerId, rowClass, totalFormsId) {
             var btn = document.getElementById(buttonId);
@@ -748,6 +843,7 @@
                     syncSubCategory(newRow);
                     newRow.querySelectorAll('.trip-stopover-charges').forEach(function (el) { delete el.dataset.manual; });
                     syncStopoverVisibility(newRow);
+                    renderStopovers(newRow, false);
                     if (copiedVehicle && previousVehicleValue) copiedVehicle.dispatchEvent(new Event('change', { bubbles: true }));
                 }
                 if (window.enhanceDatepickers) window.enhanceDatepickers();
@@ -768,6 +864,7 @@
                 field.removeAttribute('disabled');
             });
             block.dataset.locked = '0';
+            renderStopovers(block, false);
             button.style.display = 'none';
             var save = block.querySelector('.trip-save-btn');
             if (save) save.style.display = '';
