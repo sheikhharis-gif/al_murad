@@ -1249,6 +1249,12 @@ def client_rates(request, client_id):
     rates = ClientRate.objects.filter(client=client).select_related(
         "route__origin", "route__destination", "fuel_product", "vehicle_type", "sub_category")
 
+    # The orange Trip Rates table is the source of truth for this client.
+    # Limit only the Add Entry picker; existing rates and edit choices stay intact.
+    edit_routes = form.fields["route"].queryset
+    used_route_ids = ClientRate.objects.filter(client=client).order_by().values("route_id")
+    form.fields["route"].queryset = edit_routes.exclude(pk__in=used_route_ids)
+
     # Latest revision per route + vehicle type + weight, and the latest
     # known price per fuel product (now fed by PSO Fuel Prices too) - the
     # add-rate form's JS uses these to show a sensible starting value, but
@@ -1290,6 +1296,7 @@ def client_rates(request, client_id):
         "client": client,
         "form": form,
         "rates": rates,
+        "edit_routes": edit_routes,
         "sub_categories": ClientSubCategory.objects.filter(client=client),
         "stopover_rates": StopoverRate.objects.filter(client=client).select_related("vehicle_type"),
         "stopover_zones": StopoverRate.ZONE_CHOICES,

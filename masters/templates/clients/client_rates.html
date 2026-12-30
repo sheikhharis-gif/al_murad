@@ -820,7 +820,7 @@
                     <div class="mb-2">
         <label class="form-label small fw-bold">Defined Route</label>
                         <select name="route" id="editRoute" class="form-select" required>
-                            {% for rt in form.route.field.queryset %}
+                            {% for rt in edit_routes %}
                                    <option value="{{ rt.id }}">{{ rt.origin.name|upper }}-{{ rt.destination.name|upper }}</option>
                             {% endfor %}
                         </select>
