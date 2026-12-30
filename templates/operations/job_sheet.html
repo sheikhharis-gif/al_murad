@@ -216,6 +216,17 @@
                                 {{ tf.vehicle_type }}
                             </div>
                         </div>
+                        <div class="route-comparison stopover-col border rounded-3 p-2 mt-2 bg-white" style="display:none;">
+                            <div class="fw-bold small mb-1 text-primary">Defined Route &amp; Stopover Rate Suggestions</div>
+                            <div class="table-responsive">
+                                <table class="table table-sm align-middle mb-1" style="font-size:0.82rem;">
+                                    <thead><tr class="text-muted"><th>Destination / Stop</th><th>Defined client route</th><th>Route rate (PKR)</th><th>Change stopover city</th></tr></thead>
+                                    <tbody class="route-comparison-rows"></tbody>
+                                </table>
+                            </div>
+                            <button type="button" class="btn btn-link btn-sm p-0 me-2 add-stop-top">+ Add stopover</button>
+                            <small class="text-muted route-comparison-note">Select the client, route, date and rate category to compare exact configured rates.</small>
+                        </div>
                         <div class="row g-2 mt-1">
                             <div class="col-md-2">
                                 <label class="form-label x-small fw-bold mb-1">Reached Date &amp; Time</label>
@@ -283,7 +294,6 @@
                         {% endif %}
                         <div class="row g-2 mt-2 align-items-start">
                             <div class="col-md-8 stopover-col">
-                                {{ tf.stopover_bilty_numbers }}
                                 <div class="stopover-primary stopover-item border rounded-3 p-2 bg-white">
                                     <div class="row g-2 align-items-end">
                                         <div class="col-md-5">
@@ -295,7 +305,7 @@
                                             <input type="text" maxlength="50" class="form-control form-control-sm trip-stopover-bilty" placeholder="Bilty #" aria-label="Stopover Bilty number" {% if tf.locked %}disabled{% endif %}>
                                         </div>
                                         <div class="col-md-3">
-                                            <label class="form-label x-small fw-bold mb-1">Configured Charge</label>
+                                            <label class="form-label x-small fw-bold mb-1">Stopover Tariff</label>
                                             <div class="stopover-price fw-bold small py-1" aria-live="polite">--</div>
                                         </div>
                                     </div>
@@ -309,7 +319,7 @@
                                 {% if tf.stopover_bilty_numbers.errors %}<div class="text-danger small mt-1">{{ tf.stopover_bilty_numbers.errors.0 }}</div>{% endif %}
                             </div>
                             <div class="col-md-4 stopover-col">
-                                <label class="form-label x-small fw-bold mb-1">Stopover Charges <span class="text-muted fw-normal">(all stops)</span></label>
+                                <label class="form-label x-small fw-bold mb-1">Existing Stopover Charges <span class="text-muted fw-normal">(billing)</span></label>
                                 {{ tf.stopover_charges }}
                                 <div class="stopover-total-note x-small text-muted mt-1" aria-live="polite"></div>
                                 {% if tf.stopover_charges.errors %}<div class="text-danger small mt-1">{{ tf.stopover_charges.errors.0 }}</div>{% endif %}
@@ -578,6 +588,8 @@
             if (e.target.matches('select[name$="-vehicle"]')) syncVehicleType(e.target.closest('.trip-block'));
         });
 
+        var RATE_TONNAGES = JSON.parse('{{ rate_tonnages_json|default:"[]"|escapejs }}');
+        var RATE_COSTS = JSON.parse('{{ rate_costs_json|default:"[]"|escapejs }}');
         // Stopover tariffs are per client and actual vehicle type, in two city bands.
         // Quote only configured rates. Suggestions are price comparisons, not route changes.
         function stopoverSelects(block) {
@@ -624,7 +636,6 @@
             var rates = stopoverRates(block), old = stopoverBilties(block), kept = {};
             var selected = new Set(selects.filter(function (s) { return !!s.value; }).map(function (s) { return s.value; }));
             var locked = block.dataset.locked === '1', seen = new Set(), total = 0, missing = 0;
-            var all = Array.from(main.options).filter(function (o) { return !!o.value; });
             selects.forEach(function (sel) {
                 var row = sel.closest('.stopover-item'), inp = row.querySelector('.trip-stopover-bilty');
                 var price = row.querySelector('.stopover-price'), suggestions = row.querySelector('.stopover-suggestions');
@@ -644,26 +655,15 @@
                 seen.add(id);
                 if (n === null) {
                     price.textContent = 'Rate not configured'; price.classList.add('text-warning');
-                    suggestions.textContent = 'Confirm the charge manually; this is not a zero-rate stop.';
+                    suggestions.textContent = 'Stopover tariff is not configured.';
                     missing++; return;
                 }
                 total += n;
                 price.textContent = stopoverMoney(n);
-                var alternatives = all.filter(function (o) { return !selected.has(o.value); })
-                    .map(function (o) { return {name: o.textContent.trim(), amount: stopoverPrice(rates, o)}; })
-                    .filter(function (o) { return o.amount !== null && o.amount < n; })
-                    .sort(function (a,b) { return a.amount-b.amount || a.name.localeCompare(b.name); }).slice(0,3);
-                if (alternatives.length) {
-                    price.classList.add('text-danger');
-                    suggestions.classList.add('text-danger');
-                    suggestions.textContent = 'Higher charge. Lower configured options: ' + alternatives.map(function (o) {
-                        return o.name + ' (' + stopoverMoney(o.amount) + ', save ' + stopoverMoney(n-o.amount) + ')';
-                    }).join(' · ') + '. Price only; confirm actual route/customer requirements.';
-                } else { price.classList.add('text-success'); }
+                price.classList.add('text-success');
             });
             field.value = JSON.stringify(kept);
-            var add = block.querySelector('.add-stop');
-            if (add) add.disabled = locked || !main.value;
+            block.querySelectorAll('.add-stop, .add-stop-top').forEach(function(add){add.disabled=locked || !main.value;});
             var manual = amt.dataset.manual === '1' && amt.value !== '';
             if (reprice && !locked && !main.value) {
                 amt.value = ''; delete amt.dataset.manual; manual = false;
@@ -677,6 +677,7 @@
                     : '';
                 note.classList.toggle('text-danger', !!missing);
             }
+            renderRouteComparison(block);
         }
         function syncStopover(block) { renderStopovers(block, true); }
         // Clone only the stop row; its Bilty editor is linked by city ID in the hidden map.
@@ -709,7 +710,7 @@
         });
         var tripFormset = document.getElementById('trip-formset');
         tripFormset.addEventListener('click', function (e) {
-            var b = e.target.closest('button.add-stop, button.stopover-remove');
+            var b = e.target.closest('button.add-stop, button.add-stop-top, button.stopover-remove');
             if (!b || b.disabled) return;
             var blk = b.closest('.trip-block');
             if (blk.dataset.locked === '1') return;
@@ -730,6 +731,11 @@
                     var a=blk.querySelector('input.trip-stopover-charges'); a.value=''; delete a.dataset.manual;
                 }
                 syncStopover(blk); syncStopoverVisibility(blk);
+            } else if (e.target.matches('select.route-stop-suggestion')) {
+                var target=stopoverSelects(blk)[Number(e.target.dataset.stopIndex)];
+                if (target && e.target.value && blk.dataset.locked!=='1') {
+                    target.value=e.target.value; target.dispatchEvent(new Event('change',{bubbles:true}));
+                }
             } else if (e.target.matches('select.trip-stopover-city, select.trip-stopover-extra, select[name$="-vehicle_type"]')) {
                 if (e.target.matches('select.trip-stopover-city') && !e.target.value) {
                     blk.querySelectorAll('.stopover-extras').forEach(function (b) { b.innerHTML=''; });
@@ -883,37 +889,107 @@
         // for the trip's client + route - the trip's own vehicle type first, narrowed by
         // sub-category. "Other" brings back the plain box to type any weight; with no client /
         // route chosen, or no rate for them yet, it is just the plain box.
-        var RATE_TONNAGES = JSON.parse('{{ rate_tonnages_json|default:"[]"|escapejs }}');
-        var RATE_COSTS = JSON.parse('{{ rate_costs_json|default:"[]"|escapejs }}');
-        function syncTripRate(blk) {
-            var preview = blk.querySelector('.trip-rate-preview');
-            if (!preview) return;
+        // An exact quote uses the same client, rate category, weight, sub-category,
+        // effective-date and fallback rules as matching_trip_rate() on the server.
+        function routeQuote(blk, routeId) {
             var value = function (selector) { var el = blk.querySelector(selector); return el ? el.value : ''; };
-            var client = value('select[name$="-client"]');
-            var sub = value('select[name$="-sub_category"]');
-            var route = value('select[name$="-route"]');
-            var type = value('select[name$="-vehicle_type"]');
-            var weightEl = blk.querySelector('input[name$="-weight"]');
-            var weight = weightEl && weightEl.value !== '' ? String(parseFloat(weightEl.value)) : '';
+            var client = value('select[name$="-client"]'), sub = value('select[name$="-sub_category"]');
+            var type = value('select[name$="-vehicle_type"]'), rawWeight = value('input[name$="-weight"]');
+            var weight = rawWeight !== '' ? String(parseFloat(rawWeight)) : '';
             var tripDate = value('input[name$="-trip_date"]');
             var rateType = value('input[name$="-rate_vehicle_type"]'), rateWeight = value('input[name$="-rate_weight"]');
-            if (rateType && rateWeight !== '') { type = rateType; weight = String(parseFloat(rateWeight)); }   // Rate Category picked
-            if (!client || !route || !type || !weight) { preview.textContent = 'Trip Charges: --'; return; }
+            if (rateType && rateWeight !== '') { type = rateType; weight = String(parseFloat(rateWeight)); }
+            if (!client || !routeId || !type || !weight || !tripDate) return null;
             var matching = RATE_COSTS.filter(function (r) {
-                return r[0] === client && r[2] === route && r[3] === type && r[4] === weight;
+                return r[0] === client && r[2] === routeId && r[3] === type && r[4] === weight;
             });
             if (sub) {
                 var subRates = matching.filter(function (r) { return r[1] === sub; });
                 matching = subRates.length ? subRates : matching.filter(function (r) { return r[1] === ''; });
-            } else {
-                matching = matching.filter(function (r) { return r[1] === ''; });
-            }
-            if (!matching.length) { preview.textContent = 'No matching rate'; preview.classList.add('text-danger'); return; }
-            var dated = matching.filter(function (r) { return !tripDate || r[5] <= tripDate; });
-            var chosen = (dated.length ? dated.sort(function (a, b) { return b[5].localeCompare(a[5]) || b[7] - a[7]; })
-                                      : matching.sort(function (a, b) { return a[5].localeCompare(b[5]) || a[7] - b[7]; }))[0];
-            preview.classList.remove('text-danger');
-            preview.textContent = 'Trip Charges: PKR ' + Number(chosen[6]).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+            } else matching = matching.filter(function (r) { return r[1] === ''; });
+            if (!matching.length) return null;
+            var dated = matching.filter(function (r) { return r[5] <= tripDate; });
+            var chosen = (dated.length ? dated.sort(function (a,b) { return b[5].localeCompare(a[5]) || b[7]-a[7]; })
+                : matching.sort(function (a,b) { return a[5].localeCompare(b[5]) || a[7]-b[7]; }))[0];
+            return {amount: Number(chosen[6]), effective: chosen[5], earliest: !dated.length};
+        }
+
+        function syncTripRate(blk) {
+            var preview = blk.querySelector('.trip-rate-preview');
+            var route = blk.querySelector('select[name$="-route"]');
+            if (!preview || !route) return;
+            var quote = routeQuote(blk, route.value);
+            preview.classList.toggle('text-danger', !!route.value && !quote);
+            preview.textContent = quote ? 'Trip Charges: ' + stopoverMoney(quote.amount)
+                : (route.value ? 'No matching rate' : 'Trip Charges: --');
+            renderRouteComparison(blk);
+        }
+
+        function renderRouteComparison(blk) {
+            var panel = blk.querySelector('.route-comparison'), route = blk.querySelector('select[name$="-route"]');
+            if (!panel || !route || panel.style.display==='none') return;
+            var body=panel.querySelector('.route-comparison-rows'), note=panel.querySelector('.route-comparison-note');
+            body.replaceChildren();
+            var selectedRoute=route.options[route.selectedIndex], origin=selectedRoute && selectedRoute.dataset.origin;
+            if (!origin) { note.textContent='Select the defined route first.'; return; }
+            var stops=stopoverSelects(blk), used=new Set(stops.map(function(s){return s.value;}).filter(Boolean));
+            var destination=selectedRoute.dataset.destination, candidates=new Map(), inconsistent=new Set();
+            Array.from(route.options).forEach(function(opt) {
+                if (!opt.value || opt.dataset.origin !== origin || !opt.dataset.destination) return;
+                var quote=routeQuote(blk,opt.value), city=opt.dataset.destination;
+                if (!quote) return;
+                var previous=candidates.get(city);
+                if (previous && previous.amount !== quote.amount) { inconsistent.add(city); return; }
+                candidates.set(city,{route:opt.textContent.trim(),amount:quote.amount,effective:quote.effective,earliest:quote.earliest,id:city});
+            });
+            inconsistent.forEach(function(id){candidates.delete(id);});
+            var currentRouteQuote=routeQuote(blk,route.value);
+            var entries=[{label:'Main destination',route:selectedRoute.textContent.trim(),quote:currentRouteQuote}];
+            stops.forEach(function(sel,index){
+                var q=candidates.get(sel.value);
+                entries.push({label:'Stopover '+(index+1)+' · '+(sel.value?sel.options[sel.selectedIndex].textContent.trim():'Choose city'),
+                    route:q ? q.route : (sel.value?'No matching client route':'Not selected'),quote:q,stop:sel,index:index});
+            });
+            var amounts=entries.filter(function(e){return e.quote;}).map(function(e){return e.quote.amount;});
+            var max=amounts.length ? Math.max.apply(null,amounts) : null;
+            var min=amounts.length ? Math.min.apply(null,amounts) : null;
+            function cell(row,txt) { var td=document.createElement('td'); td.textContent=txt; row.appendChild(td); return td; }
+            entries.forEach(function(entry) {
+                var row=document.createElement('tr');
+                cell(row,entry.label);
+                cell(row,entry.route);
+                var q=entry.quote;
+                var rateCell=cell(row,q ? stopoverMoney(q.amount) : (entry.stop && !entry.stop.value?'--':'Not defined'));
+                if (q) {
+                    rateCell.classList.add('fw-bold');
+                    rateCell.classList.add(max!==min && q.amount===max?'text-danger':'text-success');
+                    if (max!==min && q.amount===max) rateCell.textContent+=' · Highest';
+                    var date=document.createElement('small'); date.className='d-block text-muted fw-normal';
+                    date.textContent=(q.earliest?'Earliest on file: ':'Effective: ')+q.effective;
+                    rateCell.appendChild(date);
+                } else rateCell.classList.add('text-warning');
+                var action=cell(row,'');
+                if (!entry.stop) { action.textContent='Main route selected above'; }
+                else {
+                    var select=document.createElement('select'); select.className='form-select form-select-sm route-stop-suggestion';
+                    select.dataset.stopIndex=entry.index; select.setAttribute('aria-label','Change stopover '+(entry.index+1));
+                    select.disabled=blk.dataset.locked==='1';
+                    var prompt=document.createElement('option'); prompt.value=''; prompt.textContent='Choose alternative city'; select.appendChild(prompt);
+                    var cityOptions=Array.from(entry.stop.options);
+                    var available=Array.from(candidates.values()).filter(function(c){
+                        return c.id!==destination && !used.has(c.id) && cityOptions.some(function(o){return o.value===c.id;});
+                    }).sort(function(a,b){return a.amount-b.amount || a.route.localeCompare(b.route);});
+                    available.forEach(function(c){
+                        var opt=document.createElement('option'); opt.value=c.id;
+                        opt.textContent=c.route+' — '+stopoverMoney(c.amount)+(q && c.amount<q.amount?' (lower by '+stopoverMoney(q.amount-c.amount)+')':'');
+                        select.appendChild(opt);
+                    });
+                    if (!available.length) { prompt.textContent='No other rated city'; select.disabled=true; }
+                    action.appendChild(select);
+                }
+                body.appendChild(row);
+            });
+            note.textContent='Read-only full route quotes from Client Rates; same origin, client, rate category and trip date. For comparison only — billing remains unchanged. Confirm destination changes with the customer.';
         }
         // Rate Category: a dropdown of the rates (tons + vehicle type) this client + route has. Picking one
         // bills the trip at that rate whatever its own vehicle type / typed weight are (kept in two hidden fields).

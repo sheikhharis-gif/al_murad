@@ -180,6 +180,18 @@ class SubCategorySelect(forms.Select):
         return option
 
 
+class DefinedRouteSelect(forms.Select):
+    """Route options expose exact endpoint IDs for the stopover rate comparison."""
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(name, value, label, selected, index, subindex, attrs)
+        instance = getattr(value, "instance", None)
+        if instance is not None:
+            option["attrs"]["data-origin"] = instance.origin_id
+            option["attrs"]["data-destination"] = instance.destination_id
+        return option
+
+
 class StopoverCitySelect(forms.Select):
     """City dropdown whose options carry their stopover band (data-zone:
     KHI = within Karachi, OTHER), so the page can look up the charge."""
@@ -230,7 +242,7 @@ class TripForm(forms.ModelForm):
             "weight": forms.NumberInput(attrs={"class": "form-control form-control-sm trip-weight", "step": "0.01", "placeholder": "Weight (Tons)"}),
             "rate_vehicle_type": forms.HiddenInput(),
             "rate_weight": forms.HiddenInput(),
-            "route": forms.Select(attrs={
+            "route": DefinedRouteSelect(attrs={
                 "class": "form-select form-select-sm dropdown-search-select",
                 "data-match": "contains", "data-theme": "light",
                 "data-placeholder": "Search origin or destination city...", "data-empty-text": "No matching defined route",
@@ -305,7 +317,7 @@ class TripForm(forms.ModelForm):
         for r in StopoverRate.objects.all():
             rates.setdefault(str(r.client_id), {}).setdefault(str(r.vehicle_type_id), {})[r.zone] = str(r.amount)
         self.fields["stopover_charges"].widget.attrs["data-rates"] = json.dumps(rates)
-        self.fields["route"].queryset = Route.objects.all().order_by("route_code")
+        self.fields["route"].queryset = Route.objects.select_related("origin", "destination").order_by("route_code")
         self.fields["route"].label = "Defined Route"
         self.fields["route"].empty_label = "--- Select Defined Route ---"
         self.fields["route"].label_from_instance = defined_route_label
