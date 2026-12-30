@@ -76,7 +76,7 @@
                 </form>
                 <div class="input-group w-auto">
                     <span class="input-group-text bg-light border-0"><i class="bi bi-search"></i></span>
-                    <input type="text" id="jobSearch" class="form-control bg-light border-0 small" placeholder="Search vehicle or job #...">
+                    <input type="search" id="jobSearch" name="q" form="sortForm" value="{{ search_query }}" maxlength="100" class="form-control bg-light border-0 small" placeholder="Search vehicle or job #..." aria-label="Search vehicle or job number">
                 </div>
             </div>
         </div>
@@ -94,7 +94,9 @@
                 </thead>
                 <tbody id="jobTableBody">
                     {% for job in jobs %}
-                    <tr>
+                    <tr data-job-row data-job-number="{{ job.job_number }}" data-job-code="{{ job.job_code }}"
+                        data-search-vehicles="{{ job.vehicle.vehicle_number|default:'' }}{% for trip in job.search_trips %}|{{ trip.vehicle.vehicle_number }}{% endfor %}"
+                        data-search-supplier="{{ job.rental_supplier.name|default:'' }}">
                         <td class="ps-4">
                             <div class="d-flex flex-column">
                                 <span class="badge bg-primary-subtle text-primary rounded-pill mb-1" style="width: fit-content;">
@@ -205,6 +207,9 @@
                         </td>
                     </tr>
                     {% endfor %}
+                    <tr id="jobNoSearchResults" style="display: none;">
+                        <td colspan="5" class="text-center py-5 text-muted">No voyages match your search.</td>
+                    </tr>
                 </tbody>
             </table>
         </div>
@@ -222,4 +227,32 @@
     .btn-outline-success:hover { background-color: #198754; color: white; }
     .status-select { font-size: 0.75rem; padding: 0.2rem 1.5rem 0.2rem 0.5rem; width: auto; min-width: 130px; }
 </style>
+{% endblock %}
+
+{% block extra_js %}
+<script id="voyageSearchScript">
+(function () {
+    const input = document.getElementById('jobSearch');
+    const table = document.getElementById('jobTableBody');
+    if (!input || !table) return;
+    const rows = Array.from(table.querySelectorAll('[data-job-row]'));
+    const empty = document.getElementById('jobNoSearchResults');
+    const compact = value => (value || '').toLowerCase().replace(/[#\s-]+/g, '');
+    function filterVoyages() {
+        const query = input.value.trim().toLowerCase();
+        const token = compact(query);
+        let visible = 0;
+        rows.forEach(row => {
+            const numbers = [row.dataset.jobNumber, row.dataset.jobCode, ...row.dataset.searchVehicles.split('|')];
+            const match = !query || (token && numbers.some(number => compact(number).includes(token)))
+                || (row.dataset.searchSupplier || '').toLowerCase().includes(query);
+            row.style.display = match ? '' : 'none';
+            if (match) visible++;
+        });
+        empty.style.display = query && rows.length && !visible ? '' : 'none';
+    }
+    input.addEventListener('input', filterVoyages);
+    filterVoyages();
+})();
+</script>
 {% endblock %}

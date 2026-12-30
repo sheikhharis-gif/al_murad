@@ -6,7 +6,7 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Prefetch, Q, Sum
 from django.db.models import CharField
 from django.db.models.functions import Cast, TruncMonth
 from django.http import HttpResponse, JsonResponse
@@ -178,7 +178,11 @@ def job_list(request):
         fleet_mode = "all"
     order_field = sort_by if order == "asc" else f"-{sort_by}"
 
-    jobs = Job.objects.exclude(status="completed").order_by(order_field)
+    # Keep all voyages in the selected fleet available for instant search.
+    search_trips = Trip.objects.select_related("vehicle").only("job_id", "vehicle_id", "vehicle__vehicle_number")
+    jobs = (Job.objects.exclude(status="completed").order_by(order_field)
+            .select_related("vehicle", "rental_supplier")
+            .prefetch_related(Prefetch("trips", queryset=search_trips, to_attr="search_trips")))
     if fleet_mode == "RENTAL":
         jobs = jobs.filter(Q(vehicle__vehicle_mode="RENTAL") | Q(rental_pool=True))
     elif fleet_mode == "OWN":
@@ -189,6 +193,7 @@ def job_list(request):
         "sort_by": sort_by,
         "order": order,
         "fleet_mode": fleet_mode,
+        "search_query": request.GET.get("q", "")[:100],
     })
 
 def completed_job_list(request):

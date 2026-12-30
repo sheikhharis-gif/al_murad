@@ -99,3 +99,42 @@ class TripStopoverBillingTests(TestCase):
         self.assertContains(response, "B-KHI")
         self.assertContains(response, "B-HYD")
         self.assertContains(response, 'id="trip-%s"' % trip.pk)
+
+
+
+class VoyageRegisterSearchTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        from masters.models import Vendor
+        cls.user = get_user_model().objects.create_user(username="voyage-operator")
+        vehicle_type = VehicleType.objects.create(name="SEARCH TEST")
+        cls.own = Vehicle.objects.create(vehicle_number="AB-238", vehicle_type=vehicle_type, vehicle_mode="OWN")
+        cls.rental = Vehicle.objects.create(vehicle_number="XY-777", vehicle_type=vehicle_type, vehicle_mode="RENTAL")
+        cls.active = Job.objects.create(vehicle=cls.own)
+        cls.pool = Job.objects.create(rental_pool=True, rental_supplier=Vendor.objects.create(name="Search Supplier"))
+        cls.completed = Job.objects.create(vehicle=cls.rental, status="completed")
+        origin = City.objects.create(name="Search Origin", code="SO", latitude=24, longitude=67)
+        destination = City.objects.create(name="Search Destination", code="SD", latitude=25, longitude=68)
+        route = Route.objects.create(origin=origin, destination=destination, distance_km=10)
+        Trip.objects.create(job=cls.pool, vehicle=cls.rental, route=route, trip_date="2026-12-30", empty_trip=True)
+
+    def test_register_emits_searchable_job_vehicle_and_rental_vehicle(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("job_list"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'data-job-number="%s"' % self.active.job_number)
+        self.assertContains(response, 'data-job-code="%s"' % self.active.job_code)
+        self.assertContains(response, 'data-search-vehicles="AB-238"')
+        self.assertContains(response, 'data-search-vehicles="|XY-777"')
+        self.assertContains(response, 'data-search-supplier="SEARCH SUPPLIER"')
+        self.assertNotContains(response, 'data-job-number="%s"' % self.completed.job_number)
+        self.assertContains(response, 'id="voyageSearchScript"')
+
+    def test_query_persists_with_fleet_and_sort(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("job_list"), {"q": "238", "fleet_mode": "OWN", "sort_by": "job_number", "order": "asc"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["search_query"], "238")
+        self.assertContains(response, 'value="238"')
+        self.assertContains(response, 'data-job-number="%s"' % self.active.job_number)
+        self.assertNotContains(response, 'data-job-number="%s"' % self.pool.job_number)
