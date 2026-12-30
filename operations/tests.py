@@ -62,6 +62,42 @@ class TripStopoverBillingTests(TestCase):
         self.assertEqual(trip.extra_stopover_cities.count(), 1)
         self.assertNotIn(str(self.unselected.pk), trip.stopover_bilty_numbers)
 
+    def test_blank_additional_charges_defaults_to_zero(self):
+        trip = self.save_form(self.form(additional_charges=""))
+        self.assertEqual(trip.additional_charges, Decimal("0"))
+        self.assertEqual(trip.freight, Decimal("4000"))
+
+    def test_entered_additional_charges_still_bill_and_invalid_rejected(self):
+        trip = self.save_form(self.form(additional_charges="750.50"))
+        self.assertEqual(trip.additional_charges, Decimal("750.50"))
+        self.assertEqual(trip.freight, Decimal("4750.50"))
+        form = self.form(additional_charges="not-a-number")
+        self.assertFalse(form.is_valid())
+        self.assertIn("additional_charges", form.errors)
+
+    def test_omitted_additional_charge_preserves_saved_amount(self):
+        trip = self.save_form(self.form(additional_charges="500"))
+        data = dict(self.form(instance=trip).data)
+        data.pop("additional_charges")
+        form = TripForm(data=data, instance=trip)
+        del form.fields["vehicle"]
+        trip = self.save_form(form)
+        self.assertEqual(trip.additional_charges, Decimal("500"))
+        trip = self.save_form(self.form(instance=trip, additional_charges=""))
+        self.assertEqual(trip.additional_charges, Decimal("0"))
+
+    def test_job_sheet_save_accepts_blank_additional_charge(self):
+        self.client.force_login(self.user)
+        data = {"save_trips": "1", "trips-TOTAL_FORMS": "1", "trips-INITIAL_FORMS": "0",
+                "trips-MIN_NUM_FORMS": "0", "trips-MAX_NUM_FORMS": "1000"}
+        data.update({"trips-0-" + key: value for key, value in self.form(additional_charges="").data.items()})
+        response = self.client.post(reverse("job_edit", kwargs={"job_id": self.job.job_number}), data)
+        self.assertEqual(response.status_code, 302)
+        trip = self.job.trips.get()
+        self.assertEqual(trip.additional_charges, Decimal("0"))
+        self.assertEqual(trip.bilty_number, "MAIN-100")
+        self.assertEqual(trip.stopover_bilty_numbers[str(self.karachi.pk)], "B-KHI")
+
     def test_edit_and_remove_a_stop(self):
         trip = self.save_form(self.form())
         trip = self.save_form(self.form(instance=trip, extra_stopover_cities=[]))

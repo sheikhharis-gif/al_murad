@@ -270,7 +270,7 @@ class TripForm(forms.ModelForm):
             "stopover_charges": forms.NumberInput(attrs={
                 "class": "form-control form-control-sm trip-stopover-charges", "step": "0.01", "placeholder": "Auto",
             }),
-            "additional_charges": forms.NumberInput(attrs={"class": "form-control form-control-sm", "step": "0.01"}),
+            "additional_charges": forms.NumberInput(attrs={"class": "form-control form-control-sm", "step": "0.01", "placeholder": "0.00"}),
             "remarks": forms.TextInput(attrs={"class": "form-control form-control-sm", "placeholder": "Remarks", "data-uppercase": "1"}),
         }
 
@@ -295,6 +295,8 @@ class TripForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         for f in Trip.TRIP_EXPENSE_FIELDS:
             self.fields[f].required = False
+        # Additional charges are optional; an explicit blank means zero.
+        self.fields["additional_charges"].required = False
         if self.instance.pk and self.instance.vehicle_id:
             self.initial.setdefault("rental_vehicle_number", self.instance.vehicle.vehicle_number)
             self.initial.setdefault("vehicle", self.instance.vehicle_id)
@@ -438,6 +440,13 @@ class TripForm(forms.ModelForm):
                 cleaned["stopover_bilty_numbers"] = bilties
         return cleaned
 
+    def clean_additional_charges(self):
+        # Older forms missing this field must not erase a saved amount.
+        if self.instance.pk and self.add_prefix("additional_charges") not in self.data:
+            return self.instance.additional_charges
+        value = self.cleaned_data.get("additional_charges")
+        return value if value is not None else Decimal(0)
+
     def clean_remarks(self):
         return (self.cleaned_data.get("remarks") or "").upper()
 
@@ -449,7 +458,11 @@ class TripForm(forms.ModelForm):
     def has_changed(self):
         if self.instance.pk:
             return super().has_changed()
-        return any(name not in self.AUTO_FILLED for name in self.changed_data)
+        auto = set(self.AUTO_FILLED)
+        # An untouched cloned row may carry a blank in place of the default 0.
+        if self.data.get(self.add_prefix("additional_charges"), "") in ("", None):
+            auto.add("additional_charges")
+        return any(name not in auto for name in self.changed_data)
 
 
 class BaseTripFormSet(forms.BaseInlineFormSet):
