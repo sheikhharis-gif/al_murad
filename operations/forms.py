@@ -216,7 +216,18 @@ class VehicleSelect(forms.Select):
         return option
 
 
+class OptionalStopoverCitiesField(forms.ModelMultipleChoiceField):
+    """Ignore unfilled additional-stop rows without accepting invalid city IDs."""
+
+    def clean(self, value):
+        if isinstance(value, (list, tuple)):
+            value = [city for city in value if city not in ("", None)]
+        return super().clean(value)
+
+
 class TripForm(forms.ModelForm):
+    extra_stopover_cities = OptionalStopoverCitiesField(queryset=City.objects.order_by("name"), required=False)
+
     class Meta:
         model = Trip
         labels = {"route": "Defined Route"}

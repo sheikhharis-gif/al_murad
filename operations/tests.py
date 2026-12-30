@@ -98,6 +98,22 @@ class TripStopoverBillingTests(TestCase):
         self.assertEqual(trip.bilty_number, "MAIN-100")
         self.assertEqual(trip.stopover_bilty_numbers[str(self.karachi.pk)], "B-KHI")
 
+    def test_blank_extra_stop_rows_do_not_block_save(self):
+        trip = self.save_form(self.form(extra_stopover_cities=["", str(self.other.pk), ""]))
+        self.assertEqual(trip.extra_stopover_cities.count(), 1)
+        self.assertEqual(trip.stopover_charges, Decimal("4000"))
+        invalid = self.form(extra_stopover_cities=["", "not-a-city"])
+        self.assertFalse(invalid.is_valid())
+        self.assertIn("extra_stopover_cities", invalid.errors)
+
+    def test_no_stopover_and_blank_optional_fields_save(self):
+        trip = self.save_form(self.form(stopover_city="", extra_stopover_cities=[""], stopover_bilty_numbers="",
+                                        stopover_charges="", additional_charges="", bilty_number="", remarks=""))
+        self.assertEqual(trip.stopover_charges, Decimal(0))
+        self.assertEqual(trip.additional_charges, Decimal(0))
+        self.assertFalse(trip.stopover_city_id)
+        self.assertFalse(trip.extra_stopover_cities.exists())
+
     def test_edit_and_remove_a_stop(self):
         trip = self.save_form(self.form())
         trip = self.save_form(self.form(instance=trip, extra_stopover_cities=[]))
@@ -132,6 +148,8 @@ class TripStopoverBillingTests(TestCase):
         self.assertContains(response, "Stopover Bilty #")
         self.assertContains(response, "Stopover Tariff")
         self.assertContains(response, "Defined Route &amp; Stopover Rate Suggestions")
+        html = response.content.decode()
+        self.assertLess(html.index("Existing Stopover Charges"), html.index("Defined Route &amp; Stopover Rate Suggestions"))
         self.assertContains(response, 'data-origin="%s"' % self.karachi.pk)
         self.assertContains(response, 'data-destination="%s"' % self.other.pk)
         self.assertContains(response, "B-KHI")
