@@ -300,9 +300,9 @@
                         <label class="form-label small fw-bold">
                             Current Fuel Price
                             <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" data-bs-placement="top"
-                               title="Auto-filled from the previous entry for this route/vehicle type/weight, or the latest known fuel price - still fully editable."></i>
+                               title="Read-only. Uses the previous rate's fuel base, otherwise the PSO price in force on the selected effective date."></i>
                         </label>
-                        {{ form.current_fuel_price }}
+                        {{ form.current_fuel_price }}{{ form.current_fuel_price.errors }}
                         <div class="fuel-source" id="curFuelSource"></div>
                     </div>
                     <div class="col-md-3">
@@ -1017,7 +1017,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // Effective % as a starting point. No prior revision -> Current Fuel
     // Price falls back to the latest known price for the chosen Fuel
     // Product (now includes PSO Fuel Prices entries). Either way these are
-    // just starting values, not locks - every field stays fully editable.
+    // automatic fuel baseline is locked; the other inputs remain editable.
     // Both hold full histories (newest first); the entry used is the one in
     // force on the Eff. Date typed in the form, so a back-dated rate gets
     // that day's PSO price and that day's previous rate, not today's.
@@ -1079,11 +1079,14 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function syncCurrentFields() {
         if (!routeSelect || !curFuel || !curRate) return;
-        // Never overwrite something the user already typed by hand.
-        if (curFuel.dataset.touched || curRate.dataset.touched) return;
-        // Same fuel product first; else an older entry saved with no fuel
-        // product (same as the server does when the entry is saved).
-        var info = onDate(lastByRoute[rateCategoryKey()]) || onDate(lastByRoute[rateCategoryKey('')]);
+        // The locked fuel price always follows the selected effective date;
+        // manual freight/percentage and updated-fuel inputs remain editable.
+        curFuel.readOnly = true;
+        // Match only prior AUTO revisions, not unrelated fixed rates.
+        function autoEntries(key) {
+            return (lastByRoute[key] || []).filter(function (entry) { return entry.rate_type === 'AUTO'; });
+        }
+        var info = onDate(autoEntries(rateCategoryKey())) || onDate(autoEntries(rateCategoryKey('')));
         var pso = fuelProductSelect ? onDate(fuelHistory[fuelProductSelect.value]) : null;
         var latestFuelPrice = pso ? pso.price : '';
         var psoNote = pso
@@ -1092,7 +1095,7 @@ document.addEventListener('DOMContentLoaded', function () {
                ? 'no PSO price on or before ' + effDateLabel() : '');
         if (info) {
             curFuel.value = info.fuel_price;
-            curRate.value = info.trip_cost;
+            if (!curRate.dataset.touched) curRate.value = info.trip_cost;
             if (effPct && !effPct.dataset.touched) effPct.value = info.effective_percent;
             if (updatedFuel && !updatedFuel.dataset.touched) updatedFuel.value = latestFuelPrice || info.fuel_price;
             setSource(curFuelSource, 'from this rate\'s entry in force on ' + effDateLabel() + (info.date ? ' (effective ' + info.date + ')' : ''));
@@ -1100,8 +1103,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 setSource(updFuelSource, psoNote || 'same as last entry - no PSO price for this fuel');
         } else {
             curFuel.value = latestFuelPrice || '';
-            curRate.value = '';  // no entry in force on that date - nothing to start from
-            setSource(curFuelSource, psoNote ? psoNote + ' - no earlier entry for this rate on that date' : '');
+            if (!curRate.dataset.touched) curRate.value = ''; // new rate: enter freight manually
+            setSource(curFuelSource, psoNote || (fuelProductSelect && fuelProductSelect.value
+                ? 'No registered PSO price on or before the effective date' : 'Select a Fuel Product'));
             if (updatedFuel && !updatedFuel.dataset.touched) {
                 updatedFuel.value = latestFuelPrice || '';
                 setSource(updFuelSource, psoNote);
@@ -1113,12 +1117,12 @@ document.addEventListener('DOMContentLoaded', function () {
     var updFuelSource = document.getElementById('updFuelSource');
     function setSource(el, text) {
         if (!el) return;
-        el.textContent = text ? 'Auto: ' + text + ' - you can change it' : '';
+        el.textContent = text ? 'Auto: ' + text + (el === curFuelSource ? ' (read-only)' : ' - you can change it') : '';
     }
-    [[curFuel, curFuelSource], [updatedFuel, updFuelSource]].forEach(function (pair) {
+    [[updatedFuel, updFuelSource]].forEach(function (pair) {
         if (pair[0]) pair[0].addEventListener('input', function () { setSource(pair[1], ''); });
     });
-    [curFuel, curRate, effPct, updatedFuel].forEach(function (el) {
+    [curRate, effPct, updatedFuel].forEach(function (el) {
         if (!el) return;
         el.addEventListener('input', function () { el.dataset.touched = '1'; });
     });

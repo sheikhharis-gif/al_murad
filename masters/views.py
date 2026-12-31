@@ -1271,6 +1271,7 @@ def client_rates(request, client_id):
         last_by_route.setdefault(key, []).append({
             "iso": f"{r.effective_date:%Y-%m-%d}" if r.effective_date else "",
             "fuel_price": str(r.updated_fuel_price),
+            "rate_type": r.rate_type,
             "trip_cost": str(r.updated_trip_cost),
             "effective_percent": str(r.effective_percent),
             # shown under the box so it's clear where the auto value came from

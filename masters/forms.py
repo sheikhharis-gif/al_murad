@@ -762,8 +762,36 @@ class ClientRateForm(forms.ModelForm):
             self.fields[name].required = False
         self.fields["fuel_product"].queryset = FuelProduct.objects.all().order_by("name")
         self.fields["route"].label_from_instance = defined_route_label
+        # Only the Add Entry form locks the automatic baseline. Historical
+        # edits, fixed rates and the revision formula keep their existing behaviour.
+        if not self.instance.pk:
+            self.fields["current_fuel_price"].widget.attrs["readonly"] = True
 
     FUEL_FIELDS = ("current_fuel_price", "effective_percent", "updated_fuel_price")
+
+    def _locked_current_fuel(self, cleaned):
+        """Match the existing revision base; otherwise use the dated PSO price."""
+        route, effective_date = cleaned.get("route"), cleaned.get("effective_date")
+        if not self.client or not route or not effective_date:
+            return None
+        product = cleaned.get("fuel_product")
+        same_rate = ClientRate.objects.filter(
+            client=self.client, rate_type="AUTO", sub_category=cleaned.get("sub_category"),
+            route=route, vehicle_type=cleaned.get("vehicle_type"),
+            weight_tons=cleaned.get("weight_tons"), effective_date__lte=effective_date,
+        ).order_by("-effective_date", "-id")
+        previous = same_rate.filter(fuel_product=product).first()
+        if not previous and product:
+            previous = same_rate.filter(fuel_product__isnull=True).first()
+        if previous:
+            return previous.updated_fuel_price
+        if not product:
+            return None
+        price = VendorFuelPrice.objects.filter(
+            vendor__name__iexact="PSO", product=product,
+            fuel_price__gt=0, effective_date__lte=effective_date,
+        ).order_by("-effective_date", "-id").first()
+        return price.fuel_price if price else None
 
     def clean(self):
         cleaned = super().clean()
@@ -773,6 +801,13 @@ class ClientRateForm(forms.ModelForm):
             for name in self.FUEL_FIELDS:
                 cleaned[name] = Decimal(0)
         else:
+            if not self.instance.pk:
+                price = self._locked_current_fuel(cleaned)
+                if price is not None:
+                    cleaned["current_fuel_price"] = price
+                elif cleaned.get("route") and cleaned.get("effective_date"):
+                    self.add_error("current_fuel_price",
+                        "Select a Fuel Product with a PSO price on or before the effective date.")
             for name in self.FUEL_FIELDS + ("current_rate",):
                 if cleaned.get(name) is None and name not in self.errors:
                     self.add_error(name, "This field is required.")

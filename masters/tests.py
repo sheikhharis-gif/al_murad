@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from .models import City, Client, ClientRate, ClientSubCategory, Route
+from .models import City, Client, ClientRate, ClientSubCategory, Route, FuelProduct, Vendor, VendorFuelPrice
 
 
 class RouteOptionsParser(HTMLParser):
@@ -104,8 +104,11 @@ class ClientRateAvailableRoutesTests(TestCase):
         self.assertEqual(options["id_route"], {str(r.pk) for r in (self.route_a, self.route_b, self.route_c)})
         self.assertContains(response, "routeOptionAvailable")
         self.assertContains(response, "routeSearchCodes")
+        fuel = FuelProduct.objects.create(name="TEST DIESEL")
+        pso = Vendor.objects.create(name="PSO")
+        VendorFuelPrice.objects.create(vendor=pso, product=fuel, fuel_price=Decimal("300"), effective_date=date(2026, 12, 16))
         payload = {
-            "sub_category": second_sub.pk, "rate_type": "AUTO",
+            "sub_category": second_sub.pk, "rate_type": "AUTO", "fuel_product": fuel.pk,
             "route": self.route_a.pk, "current_fuel_price": "300", "current_rate": "1500",
             "effective_percent": "50", "updated_fuel_price": "300", "effective_date": "2026-12-16",
         }
@@ -117,3 +120,35 @@ class ClientRateAvailableRoutesTests(TestCase):
         self.assertContains(duplicate, "exists on this date")
         payload["effective_date"] = "2026-12-18"
         self.assertEqual(self.client.post(url, payload).status_code, 302)
+
+
+    def test_new_fuel_baseline_is_readonly_and_server_uses_dated_pso_price(self):
+        from .forms import ClientRateForm
+        fuel = FuelProduct.objects.create(name="TEST DIESEL")
+        pso = Vendor.objects.create(name="PSO")
+        VendorFuelPrice.objects.create(vendor=pso, product=fuel, fuel_price=Decimal("341"), effective_date=date(2026, 12, 1))
+        VendorFuelPrice.objects.create(vendor=pso, product=fuel, fuel_price=Decimal("313"), effective_date=date(2026, 12, 22))
+        url = reverse("client_rates", args=[self.first.pk])
+        self.assertTrue(ClientRateForm(client=self.first).fields["current_fuel_price"].widget.attrs["readonly"])
+        payload = {"route": self.route_b.pk, "fuel_product": fuel.pk, "current_fuel_price": "999",
+                   "current_rate": "2000", "effective_percent": "50", "updated_fuel_price": "341",
+                   "effective_date": "2026-12-01"}
+        self.assertEqual(self.client.post(url, payload).status_code, 302)
+        entry = ClientRate.objects.get(client=self.first, route=self.route_b)
+        self.assertEqual(entry.current_fuel_price, Decimal("341"))
+        self.assertFalse(ClientRateForm(instance=entry, client=self.first).fields["current_fuel_price"].widget.attrs.get("readonly"))
+        payload["effective_date"] = "2026-12-23"
+        payload["updated_fuel_price"] = "313"
+        self.assertEqual(self.client.post(url, payload).status_code, 302)
+        revision = ClientRate.objects.get(client=self.first, route=self.route_b, effective_date=date(2026, 12, 23))
+        self.assertEqual(revision.current_fuel_price, Decimal("341"))
+        self.assertEqual(revision.updated_fuel_price, Decimal("313"))
+        payload["route"] = self.route_c.pk
+        payload["effective_date"] = "2026-11-30"
+        no_price = self.client.post(url, payload)
+        self.assertEqual(no_price.status_code, 200)
+        self.assertFalse(ClientRate.objects.filter(client=self.first, route=self.route_c).exists())
+        self.assertContains(no_price, "Select a Fuel Product with a PSO price")
+        payload["effective_date"] = "2026-12-23"
+        self.assertEqual(self.client.post(url, payload).status_code, 302)
+        self.assertEqual(ClientRate.objects.get(client=self.first, route=self.route_c).current_fuel_price, Decimal("313"))
