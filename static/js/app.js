@@ -110,8 +110,13 @@
         //   data-empty-text       - text shown when nothing matches.
         var containsMatch = select.dataset.match === 'contains';
         function matchesQuery(opt, q) {
-            var text = opt.textContent.trim().toUpperCase();
-            return containsMatch ? text.indexOf(q) > -1 : text.indexOf(q) === 0;
+            var texts = [opt.textContent.trim().toUpperCase()];
+            if (select.routeSearchCodes && select.routeSearchCodes[opt.value]) {
+                texts.push(String(select.routeSearchCodes[opt.value]).toUpperCase());
+            }
+            return texts.some(function (text) {
+                return containsMatch ? text.indexOf(q) > -1 : text.indexOf(q) === 0;
+            });
         }
 
         var wrapper = document.createElement('div');
@@ -142,9 +147,16 @@
 
         var activeIndex = -1;
 
+        function availableOptions() {
+            return options.filter(function (o) {
+                return !o.disabled && (!select.routeOptionAvailable || select.routeOptionAvailable(o.value));
+            });
+        }
+
         function renderList() {
             var q = textInput.value.trim().toUpperCase();
-            var matches = q ? options.filter(function (o) { return matchesQuery(o, q); }) : options;
+            var available = availableOptions();
+            var matches = q ? available.filter(function (o) { return matchesQuery(o, q); }) : available;
             list.innerHTML = '';
             activeIndex = -1;
             if (!matches.length) {
@@ -204,8 +216,9 @@
                 return;
             }
             var q = typed.toUpperCase();
-            var match = options.filter(function (o) { return o.textContent.trim().toUpperCase().indexOf(q) === 0; })[0] ||
-                options.filter(function (o) { return matchesQuery(o, q); })[0];
+            var available = availableOptions();
+            var match = available.filter(function (o) { return o.textContent.trim().toUpperCase().indexOf(q) === 0; })[0] ||
+                available.filter(function (o) { return matchesQuery(o, q); })[0];
             if (match) {
                 select.value = match.value;
                 textInput.value = match.textContent.trim();

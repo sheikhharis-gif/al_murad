@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from .models import City, Client, ClientRate, Route
+from .models import City, Client, ClientRate, ClientSubCategory, Route
 
 
 class RouteOptionsParser(HTMLParser):
@@ -91,3 +91,29 @@ class ClientRateAvailableRoutesTests(TestCase):
         self.rate_a.refresh_from_db()
         self.assertEqual(self.rate_a.current_rate, Decimal("1250"))
         self.assertEqual(self.rate_a.route_id, self.route_a.pk)
+
+
+    def test_subcategory_client_route_remains_available_across_independent_rates(self):
+        self.first.has_sub_categories = True
+        self.first.save(update_fields=["has_sub_categories"])
+        first_sub = ClientSubCategory.objects.create(client=self.first, name="First unit")
+        second_sub = ClientSubCategory.objects.create(client=self.first, name="Second unit")
+        self.rate_a.sub_category = first_sub
+        self.rate_a.save(update_fields=["sub_category"])
+        response, options = self.get_options(self.first)
+        self.assertEqual(options["id_route"], {str(r.pk) for r in (self.route_a, self.route_b, self.route_c)})
+        self.assertContains(response, "routeOptionAvailable")
+        self.assertContains(response, "routeSearchCodes")
+        payload = {
+            "sub_category": second_sub.pk, "rate_type": "AUTO",
+            "route": self.route_a.pk, "current_fuel_price": "300", "current_rate": "1500",
+            "effective_percent": "50", "updated_fuel_price": "300", "effective_date": "2026-12-16",
+        }
+        url = reverse("client_rates", args=[self.first.pk])
+        self.assertEqual(self.client.post(url, payload).status_code, 302)
+        self.assertTrue(ClientRate.objects.filter(client=self.first, sub_category=second_sub, route=self.route_a).exists())
+        duplicate = self.client.post(url, payload)
+        self.assertEqual(duplicate.status_code, 200)
+        self.assertContains(duplicate, "exists on this date")
+        payload["effective_date"] = "2026-12-18"
+        self.assertEqual(self.client.post(url, payload).status_code, 302)

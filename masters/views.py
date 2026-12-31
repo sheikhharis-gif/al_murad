@@ -1249,11 +1249,14 @@ def client_rates(request, client_id):
     rates = ClientRate.objects.filter(client=client).select_related(
         "route__origin", "route__destination", "fuel_product", "vehicle_type", "sub_category")
 
-    # The orange Trip Rates table is the source of truth for this client.
-    # Limit only the Add Entry picker; existing rates and edit choices stay intact.
+    # A sub-category is independently billed. Never remove its registered
+    # routes just because another sub-category (or the client default) has
+    # a rate for them. The sub-category form filters exact duplicate entries
+    # in the picker after the rate dimensions have been selected.
     edit_routes = form.fields["route"].queryset
-    used_route_ids = ClientRate.objects.filter(client=client).order_by().values("route_id")
-    form.fields["route"].queryset = edit_routes.exclude(pk__in=used_route_ids)
+    if not client.has_sub_categories:
+        used_route_ids = ClientRate.objects.filter(client=client).order_by().values("route_id")
+        form.fields["route"].queryset = edit_routes.exclude(pk__in=used_route_ids)
 
     # Latest revision per route + vehicle type + weight, and the latest
     # known price per fuel product (now fed by PSO Fuel Prices too) - the
@@ -1297,6 +1300,7 @@ def client_rates(request, client_id):
         "form": form,
         "rates": rates,
         "edit_routes": edit_routes,
+        "route_codes_json": json.dumps({str(r.pk): r.route_code for r in edit_routes}),
         "sub_categories": ClientSubCategory.objects.filter(client=client),
         "stopover_rates": StopoverRate.objects.filter(client=client).select_related("vehicle_type"),
         "stopover_zones": StopoverRate.ZONE_CHOICES,

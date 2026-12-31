@@ -1049,12 +1049,32 @@ document.addEventListener('DOMContentLoaded', function () {
     var effPct = document.getElementById('id_effective_percent');
     var updatedFuel = document.getElementById('id_updated_fuel_price');
 
-    function rateCategoryKey(fuelProduct) {
+    function rateCategoryKey(fuelProduct, routeId) {
         var weight = weightTons && weightTons.value.trim() ? String(parseFloat(weightTons.value)) : '';
-        return (routeSelect ? routeSelect.value : '') + '|' +
+        return (routeId !== undefined ? routeId : (routeSelect ? routeSelect.value : '')) + '|' +
             (fuelProduct !== undefined ? fuelProduct : (fuelProductSelect ? fuelProductSelect.value : '')) + '|' +
             (vehicleTypeSelect ? vehicleTypeSelect.value : '') + '|' + weight + '|' +
             (subCategorySelect ? subCategorySelect.value : '');
+    }
+
+    // Search by the registered code as well as the readable city names.
+    if (routeSelect) {
+        routeSelect.routeSearchCodes = JSON.parse('{{ route_codes_json|escapejs }}');
+    }
+    // Every sub-category is billed separately. A route is available until
+    // the exact sub-category/fuel/vehicle/weight/effective-date entry exists.
+    // Keep the current selection visible so a change cannot silently erase
+    // input; server-side validation still rejects an exact duplicate.
+    if (routeSelect && subCategorySelect) {
+        routeSelect.routeOptionAvailable = function (routeId) {
+            if (routeSelect.value === routeId) return true;
+            if (!vehicleTypeSelect || !vehicleTypeSelect.value || !effDate || !effDate.value) return true;
+            var type = document.getElementById('id_rate_type');
+            var fixed = type && type.value === 'FIXED';
+            if (!fixed && (!fuelProductSelect || !fuelProductSelect.value)) return true;
+            var key = rateCategoryKey(fixed ? '' : undefined, routeId);
+            return !(lastByRoute[key] || []).some(function (entry) { return entry.iso === effDate.value; });
+        };
     }
 
     function syncCurrentFields() {
