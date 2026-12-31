@@ -62,6 +62,64 @@ class TripStopoverBillingTests(TestCase):
         self.assertEqual(trip.extra_stopover_cities.count(), 1)
         self.assertNotIn(str(self.unselected.pk), trip.stopover_bilty_numbers)
 
+    def repeated_stops(self):
+        return [
+            {"city_id": str(self.other.pk), "bilty": "B-PEW-1"},
+            {"city_id": str(self.other.pk), "bilty": "B-PEW-2"},
+            {"city_id": str(self.unselected.pk), "bilty": "B-MLT"},
+            {"city_id": str(self.other.pk), "bilty": "B-PEW-3"},
+        ]
+
+    def test_repeated_city_per_occurrence_saved_and_charged(self):
+        stops = self.repeated_stops()
+        trip = self.save_form(self.form(stopover_city=str(self.other.pk),
+                extra_stopover_cities=[s["city_id"] for s in stops[1:]],
+                stopover_bilty_numbers=json.dumps(stops)))
+        trip.refresh_from_db()
+        self.assertEqual(trip.stopover_bilty_numbers, stops)
+        self.assertEqual(trip.stopover_charges, Decimal("12000"))
+        self.assertEqual(trip.freight, Decimal("12000"))
+        self.assertEqual(trip.stopover_names, "HYDERABAD, HYDERABAD, MULTAN, HYDERABAD")
+        self.assertEqual(trip.bilty_number, "MAIN-100")
+        revised = [stops[0], stops[2], stops[3]]
+        trip = self.save_form(self.form(instance=trip, stopover_city=str(self.other.pk),
+                extra_stopover_cities=[s["city_id"] for s in revised[1:]],
+                stopover_bilty_numbers=json.dumps(revised)))
+        trip.refresh_from_db()
+        self.assertEqual(trip.stopover_bilty_numbers, revised)
+        self.assertEqual(trip.stopover_charges, Decimal("9000"))
+
+    def test_duplicate_stop_posted_through_job_sheet(self):
+        self.client.force_login(self.user)
+        url = reverse("job_edit", kwargs={"job_id": self.job.job_number})
+        stops = self.repeated_stops()[:2]
+        data = {"save_trips": "1", "trips-TOTAL_FORMS": "1", "trips-INITIAL_FORMS": "0",
+                "trips-MIN_NUM_FORMS": "0", "trips-MAX_NUM_FORMS": "1000"}
+        data.update({"trips-0-" + k: v for k, v in self.form(
+                stopover_city=stops[0]["city_id"], extra_stopover_cities=[stops[1]["city_id"]],
+                stopover_bilty_numbers=json.dumps(stops)).data.items()})
+        response = self.client.post(url, data)
+        self.assertEqual(response.status_code, 302)
+        trip = self.job.trips.get()
+        self.assertEqual(trip.stopover_bilty_numbers, stops)
+        self.assertEqual(trip.stopover_charges, Decimal("6000"))
+        page = self.client.get(url)
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "B-PEW-1")
+        self.assertContains(page, "B-PEW-2")
+
+    def test_occurrence_payload_cannot_mismatch_city_or_erase_repeated_bilty(self):
+        stops = self.repeated_stops()[:2]
+        form = self.form(stopover_city=stops[0]["city_id"], extra_stopover_cities=[],
+                         stopover_bilty_numbers=json.dumps(stops))
+        self.assertFalse(form.is_valid())
+        self.assertIn("stopover_bilty_numbers", form.errors)
+        trip = self.save_form(self.form(stopover_city=stops[0]["city_id"],
+                extra_stopover_cities=[stops[1]["city_id"]], stopover_bilty_numbers=json.dumps(stops)))
+        stale = self.form(instance=trip)
+        self.assertFalse(stale.is_valid())
+        self.assertIn("stopover_bilty_numbers", stale.errors)
+
     def test_blank_additional_charges_defaults_to_zero(self):
         trip = self.save_form(self.form(additional_charges=""))
         self.assertEqual(trip.additional_charges, Decimal("0"))

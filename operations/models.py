@@ -236,7 +236,8 @@ class Trip(models.Model):
     # always the TOTAL for every stop, so freight and invoices need no other change.
     extra_stopover_cities = models.ManyToManyField(
         "masters.City", blank=True, related_name="extra_stopover_trips", verbose_name="More stopover cities")
-    # Bilty numbers belong to each unique stopover city, independent of the trip Bilty #.
+    # Ordered stop occurrences (city_id + Bilty), or the legacy city-to-Bilty map.
+    # The JSON list preserves repeated visits; the M2M relation stays unique.
     stopover_bilty_numbers = models.JSONField(default=dict, blank=True)
     stopover_charges = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     additional_charges = models.DecimalField(max_digits=12, decimal_places=2, default=0)
@@ -320,8 +321,16 @@ class Trip(models.Model):
     @property
     def stopover_names(self):
         """All stopover cities, first stop first: 'SUKKUR, MULTAN'."""
-        names = [self.stopover_city.name] if self.stopover_city_id else []
-        names += sorted(c.name for c in self.extra_stopover_cities.all())
+        first = self.stopover_city if self.stopover_city_id else None
+        extras = list(self.extra_stopover_cities.all())
+        if isinstance(self.stopover_bilty_numbers, list):
+            by_id = {str(c.pk): c.name for c in extras}
+            if first:
+                by_id[str(first.pk)] = first.name
+            return ", ".join(by_id[str(item["city_id"])] for item in self.stopover_bilty_numbers
+                             if isinstance(item, dict) and str(item.get("city_id")) in by_id)
+        names = [first.name] if first else []
+        names += sorted(c.name for c in extras)
         return ", ".join(names)
 
     def rate_key(self):

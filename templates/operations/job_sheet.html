@@ -598,7 +598,7 @@
         function stopoverBilties(block) {
             var field = block.querySelector('input.trip-stopover-bilties'), value = {};
             try { value = JSON.parse(field.value || '{}'); } catch (err) {}
-            return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+            return value && typeof value === 'object' ? value : {};
         }
         function stopoverRates(block) {
             var client = block.querySelector('select[name$="-client"]');
@@ -630,26 +630,26 @@
             var field = block.querySelector('input.trip-stopover-bilties');
             var note = block.querySelector('.stopover-total-note');
             if (!main || !amt || !field) return;
-            var rates = stopoverRates(block), old = stopoverBilties(block), kept = {};
-            var selected = new Set(selects.filter(function (s) { return !!s.value; }).map(function (s) { return s.value; }));
-            var locked = block.dataset.locked === '1', seen = new Set(), total = 0, missing = 0;
+            var rates = stopoverRates(block), old = stopoverBilties(block), kept = [];
+            var locked = block.dataset.locked === '1', total = 0, missing = 0;
             selects.forEach(function (sel) {
                 var row = sel.closest('.stopover-item'), inp = row.querySelector('.trip-stopover-bilty');
                 var price = row.querySelector('.stopover-price'), suggestions = row.querySelector('.stopover-suggestions');
                 var remove = row.querySelector('.stopover-remove');
                 var id = sel.value, opt = sel.options[sel.selectedIndex], n = stopoverPrice(rates, opt);
-                var duplicate = !!id && seen.has(id);
-                Array.from(sel.options).forEach(function (o) { o.disabled = !!o.value && o.value !== id && selected.has(o.value); });
+                // Each row owns its number, even when several rows select the same city.
+                Array.from(sel.options).forEach(function(o){o.disabled=false;});
                 inp.disabled = locked || !id;
                 if (remove) remove.disabled = locked;
-                inp.value = id && typeof old[id] === 'string' ? old[id] : '';
-                if (id && inp.value) kept[id] = inp.value;
+                if (row.dataset.biltyCity !== id) {
+                    inp.value = '';
+                    row.dataset.biltyCity = id;
+                }
+                if (id) kept.push({city_id:id,bilty:inp.value});
                 price.className = 'stopover-price fw-bold small py-1';
                 suggestions.className = 'stopover-suggestions x-small mt-1';
                 suggestions.textContent = '';
                 if (!id) { price.textContent = '--'; return; }
-                if (duplicate) { price.textContent = 'Duplicate city'; price.classList.add('text-danger'); return; }
-                seen.add(id);
                 if (n === null) {
                     price.textContent = 'Rate not configured'; price.classList.add('text-warning');
                     suggestions.textContent = 'Stopover tariff is not configured.';
@@ -659,7 +659,13 @@
                 price.textContent = stopoverMoney(n);
                 price.classList.add('text-success');
             });
-            field.value = JSON.stringify(kept);
+            // Preserve the legacy map for untouched old rows, otherwise store ordered occurrences.
+            if (Array.isArray(old) || reprice || new Set(kept.map(function(item){return item.city_id;})).size !== kept.length) {
+                field.value = JSON.stringify(kept);
+            } else {
+                var legacy={}; kept.forEach(function(item){if(item.bilty)legacy[item.city_id]=item.bilty;});
+                field.value=JSON.stringify(legacy);
+            }
             block.querySelectorAll('.add-stop, .add-stop-top').forEach(function(add){add.disabled=locked;});
             var manual = amt.dataset.manual === '1' && amt.value !== '';
             if (reprice && !locked && !main.value) {
@@ -669,7 +675,7 @@
             }
             if (note) {
                 note.textContent = missing ? 'One or more rates are missing. Enter a confirmed total.'
-                    : selected.size ? 'Configured total: ' + stopoverMoney(total) +
+                    : kept.length ? 'Configured total: ' + stopoverMoney(total) +
                     (manual || (!reprice && amt.value !== '' && Number(amt.value) !== total) ? ' (saved/manual total may differ).' : '')
                     : '';
                 note.classList.toggle('text-danger', !!missing);
@@ -677,7 +683,7 @@
             renderRouteComparison(block);
         }
         function syncStopover(block) { renderStopovers(block, true); }
-        // Clone only the stop row; its Bilty editor is linked by city ID in the hidden map.
+        // Clone a distinct stop occurrence, not a unique-city record.
         function addStop(block, value) {
             var main = block.querySelector('select.trip-stopover-city');
             var primary = block.querySelector('.stopover-primary');
@@ -691,7 +697,7 @@
             sel.options[0].textContent = '--- Another stop ---';
             sel.value = value || '';
             row.querySelector('.stopover-city-label').textContent = 'Additional Stopover City';
-            row.querySelector('.trip-stopover-bilty').value = '';
+            row.querySelector('.trip-stopover-bilty').value = ''; row.dataset.biltyCity=sel.value;
             row.querySelector('.stopover-price').textContent = '--';
             row.querySelector('.stopover-suggestions').textContent = '';
             var x = document.createElement('button');
@@ -702,7 +708,16 @@
         document.querySelectorAll('.trip-block').forEach(function (blk) {
             var box = blk.querySelector('.stopover-extras');
             if (!box) return;
-            (box.dataset.initial || '').split(',').filter(Boolean).forEach(function (id) { addStop(blk,id); });
+            var saved = stopoverBilties(blk);
+            var ids = Array.isArray(saved) ? saved.slice(1).map(function(item){return item.city_id;})
+                : (box.dataset.initial || '').split(',').filter(Boolean);
+            ids.forEach(function (id) { addStop(blk,id); });
+            stopoverSelects(blk).forEach(function(sel,index){
+                var row=sel.closest('.stopover-item');
+                var number=Array.isArray(saved)?(saved[index]||{}).bilty:saved[sel.value];
+                row.dataset.biltyCity=sel.value;
+                row.querySelector('.trip-stopover-bilty').value=typeof number==='string'?number:'';
+            });
             syncStopoverVisibility(blk); renderStopovers(blk,false);
         });
         var tripFormset = document.getElementById('trip-formset');
@@ -755,8 +770,10 @@
             } else if (e.target.matches('.trip-stopover-bilty')) {
                 var sel=e.target.closest('.stopover-item').querySelector('select');
                 if (!sel || !sel.value) return;
-                var data=stopoverBilties(blk);
-                if (e.target.value.trim()) data[sel.value]=e.target.value; else delete data[sel.value];
+                // Input edits update the selected occurrence rather than sharing a city-keyed value.
+                var data=stopoverSelects(blk).filter(function(s){return !!s.value;}).map(function(s){
+                    return {city_id:s.value,bilty:s.closest('.stopover-item').querySelector('.trip-stopover-bilty').value};
+                });
                 blk.querySelector('.trip-stopover-bilties').value=JSON.stringify(data);
             }
         });
@@ -939,7 +956,6 @@
             body.replaceChildren();
             if (!show) return;
             var selectedRoute=route.options[route.selectedIndex], origin=selectedRoute && selectedRoute.dataset.origin;
-            var used=new Set(stops.map(function(s){return s.value;}).filter(Boolean));
             var candidates=new Map(), inconsistent=new Set();
             Array.from(route.options).forEach(function(opt) {
                 if (!origin || !opt.value || opt.dataset.origin !== origin || !opt.dataset.destination) return;
@@ -986,7 +1002,7 @@
                     // is missing. Rated options are sorted cheapest-first; unknowns are
                     // clearly labelled rather than silently excluded or priced at zero.
                     var cityOptions=Array.from(entry.stop.options).filter(function(o){
-                        return o.value && (o.value===entry.stop.value || !used.has(o.value));
+                        return !!o.value;
                     });
                     var options=cityOptions.map(function(o){
                         return {id:o.value,name:o.textContent.trim(),quote:candidates.get(o.value)};

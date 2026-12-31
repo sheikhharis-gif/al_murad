@@ -407,9 +407,43 @@ class TripForm(forms.ModelForm):
             cleaned["rate_vehicle_type"] = cleaned["rate_weight"] = None
 
         city, charges = cleaned.get("stopover_city"), cleaned.get("stopover_charges")
-        # More stops after the first one; a city repeated or equal to the first stop is dropped.
-        extras = list({c.pk: c for c in (cleaned.get("extra_stopover_cities") or [])
-                       if not city or c.pk != city.pk}.values())
+        raw = cleaned.get("stopover_bilty_numbers")
+        if self.instance.pk and self.add_prefix("stopover_bilty_numbers") not in self.data:
+            raw = self.instance.stopover_bilty_numbers
+        raw = raw if raw is not None else {}
+        # The related City set is unique by design. Recover the ordered posted
+        # occurrences only after the ModelMultipleChoiceField validates every ID.
+        available = {str(c.pk): c for c in (cleaned.get("extra_stopover_cities") or [])}
+        posted = self.posted_value("extra_stopover_cities") or []
+        extras = [available[str(v)] for v in posted if str(v) in available]
+        if isinstance(raw, list):
+            actual = [str(c.pk) for c in ([city] + extras if city else extras)]
+            valid = all(isinstance(item, dict) and isinstance(item.get("bilty"), str)
+                        and len(item["bilty"].strip()) <= 50 for item in raw)
+            if not valid or [str(item.get("city_id")) for item in raw] != actual:
+                self.add_error("stopover_bilty_numbers", "Invalid stopover rows or Bilty numbers. Please reload and try again.")
+            else:
+                cleaned["stopover_bilty_numbers"] = [
+                    {"city_id": str(item["city_id"]), "bilty": item["bilty"].strip()} for item in raw]
+        elif isinstance(raw, dict):
+            # Legacy browser submissions use one number per city; keep their
+            # original behavior. Do not let an old page erase repeated stops.
+            if self.instance.pk and isinstance(self.instance.stopover_bilty_numbers, list):
+                self.add_error("stopover_bilty_numbers", "Reload the job sheet before editing stopovers.")
+            extras = list({c.pk: c for c in extras if not city or c.pk != city.pk}.values())
+            allowed = {str(c.pk) for c in ([city] + extras if city else [])}
+            bilties = {}
+            for key, value in raw.items():
+                if key not in allowed:
+                    continue
+                if not isinstance(value, str) or len(value.strip()) > 50:
+                    self.add_error("stopover_bilty_numbers", "Each stopover Bilty # must be at most 50 characters.")
+                    break
+                if value.strip():
+                    bilties[key] = value.strip()
+            cleaned["stopover_bilty_numbers"] = bilties
+        else:
+            self.add_error("stopover_bilty_numbers", "Invalid stopover Bilty numbers.")
         if "stopover_charges" not in self.errors:
             if not city:
                 if charges or extras:
@@ -417,7 +451,6 @@ class TripForm(forms.ModelForm):
                 cleaned["stopover_charges"] = Decimal(0)
                 extras = []
             elif charges is None:
-                # Charges left blank = the Stopover Rates table's amount for EVERY stop, added up.
                 vt = cleaned.get("vehicle_type")
                 amounts = [stopover_amount(client.pk if client else None, vt.pk if vt else None, c)
                            for c in [city] + extras]
@@ -425,31 +458,9 @@ class TripForm(forms.ModelForm):
                     self.add_error("stopover_charges", "A stopover has no configured rate. Enter the confirmed total.")
                 else:
                     cleaned["stopover_charges"] = sum(amounts, Decimal(0))
+        # Keep the unique relation for existing queries; the ordered JSON list
+        # is authoritative for each stop occurrence and its own Bilty.
         cleaned["extra_stopover_cities"] = City.objects.filter(pk__in=[c.pk for c in extras])
-
-        # Keep one optional Bilty # per selected city; removing/changing a stop
-        # removes its old number, without changing the main trip Bilty #.
-        raw = cleaned.get("stopover_bilty_numbers")
-        # An older open browser might submit without the newly added field.
-        if self.instance.pk and self.add_prefix("stopover_bilty_numbers") not in self.data:
-            raw = self.instance.stopover_bilty_numbers
-        if "stopover_bilty_numbers" not in self.errors:
-            if raw is None:
-                raw = {}
-            if not isinstance(raw, dict):
-                self.add_error("stopover_bilty_numbers", "Invalid stopover Bilty numbers.")
-            else:
-                allowed = {str(c.pk) for c in ([city] + extras if city else [])}
-                bilties = {}
-                for key, value in raw.items():
-                    if key not in allowed:
-                        continue
-                    if not isinstance(value, str) or len(value.strip()) > 50:
-                        self.add_error("stopover_bilty_numbers", "Each stopover Bilty # must be at most 50 characters.")
-                        break
-                    if value.strip():
-                        bilties[key] = value.strip()
-                cleaned["stopover_bilty_numbers"] = bilties
         return cleaned
 
     def clean_additional_charges(self):
