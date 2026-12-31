@@ -318,7 +318,7 @@
                             <div class="fw-bold small mb-1 text-primary">Defined Route &amp; Stopover Rate Suggestions</div>
                             <div class="table-responsive">
                                 <table class="table table-sm align-middle mb-1" style="font-size:0.82rem;">
-                                    <thead><tr class="text-muted"><th>Destination / Stop</th><th>Defined client route</th><th>Route rate (PKR)</th><th>Change stopover city</th></tr></thead>
+                                    <thead><tr class="text-muted"><th>Destination / Stop</th><th>Defined client route</th><th>Route rate (PKR)</th></tr></thead>
                                     <tbody class="route-comparison-rows"></tbody>
                                 </table>
                             </div>
@@ -731,15 +731,11 @@
             }
             var primary=blk.querySelector('.trip-stopover-city');
             if (!primary.value) {
-                var first=b.matches('.add-stop-top') && blk.querySelector('.route-stop-suggestion');
-                (first || primary).focus();
+                primary.focus();
                 return;
             }
             var sel = addStop(blk,''); syncStopover(blk);
-            if (b.matches('.add-stop-top')) {
-                var pickers=blk.querySelectorAll('.route-stop-suggestion');
-                if (pickers.length) pickers[pickers.length-1].focus();
-            } else if (sel) sel.focus();
+            if (sel) sel.focus();
         });
         tripFormset.addEventListener('change', function (e) {
             var blk = e.target.closest('.trip-block');
@@ -750,11 +746,6 @@
                 var a=blk.querySelector('input.trip-stopover-charges');
                 if (a) { delete a.dataset.manual; }
                 syncStopoverVisibility(blk); syncStopover(blk);
-            } else if (e.target.matches('select.route-stop-suggestion')) {
-                var target=stopoverSelects(blk)[Number(e.target.dataset.stopIndex)];
-                if (target && blk.dataset.locked!=='1') {
-                    target.value=e.target.value; target.dispatchEvent(new Event('change',{bubbles:true}));
-                }
             } else if (e.target.matches('select.trip-stopover-city, select.trip-stopover-extra, select[name$="-vehicle_type"]')) {
                 if (e.target.matches('select.trip-stopover-city') && !e.target.value) {
                     blk.querySelectorAll('.stopover-extras').forEach(function (b) { b.innerHTML=''; });
@@ -991,36 +982,6 @@
                     date.textContent=(q.earliest?'Earliest on file: ':'Effective: ')+q.effective;
                     rateCell.appendChild(date);
                 } else rateCell.classList.add('text-warning');
-                var action=cell(row,'');
-                if (!entry.stop) { action.textContent='Main route selected above'; }
-                else {
-                    var select=document.createElement('select'); select.className='form-select form-select-sm route-stop-suggestion';
-                    select.dataset.stopIndex=entry.index; select.setAttribute('aria-label','Change stopover '+(entry.index+1));
-                    select.disabled=blk.dataset.locked==='1';
-                    var prompt=document.createElement('option'); prompt.value=''; prompt.textContent='--- No stopover ---'; select.appendChild(prompt);
-                    // Include ALL selectable cities, even if their comparable Client Rate
-                    // is missing. Rated options are sorted cheapest-first; unknowns are
-                    // clearly labelled rather than silently excluded or priced at zero.
-                    var cityOptions=Array.from(entry.stop.options).filter(function(o){
-                        return !!o.value;
-                    });
-                    var options=cityOptions.map(function(o){
-                        return {id:o.value,name:o.textContent.trim(),quote:candidates.get(o.value)};
-                    }).sort(function(a,b){
-                        if (a.quote && b.quote) return a.quote.amount-b.quote.amount || a.name.localeCompare(b.name);
-                        if (a.quote) return -1;
-                        if (b.quote) return 1;
-                        return a.name.localeCompare(b.name);
-                    });
-                    options.forEach(function(c){
-                        var opt=document.createElement('option'); opt.value=c.id;
-                        opt.textContent=c.name+' - '+(c.quote ? stopoverMoney(c.quote.amount)+
-                            (q && c.quote.amount<q.amount?' (lower by '+stopoverMoney(q.amount-c.quote.amount)+')':'') : 'Rate not defined');
-                        select.appendChild(opt);
-                    });
-                    select.value=entry.stop.value || '';
-                    action.appendChild(select);
-                }
                 body.appendChild(row);
             });
             note.textContent='Read-only full route quotes from Client Rates; same origin, client, rate category and trip date. For comparison only — billing remains unchanged. Confirm destination changes with the customer.';
