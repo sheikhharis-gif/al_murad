@@ -9,7 +9,7 @@ from django.forms import inlineformset_factory
 from django.utils import timezone
 from .models import Job, Trip, JobExpense, JobFuelEntry
 from masters.models import (
-    Vehicle, VehicleType, Client, ClientSubCategory, Route, Vendor, FuelProduct, City, StopoverRate, stopover_amount,
+    Vehicle, VehicleType, Client, ClientRate, ClientSubCategory, Route, Vendor, FuelProduct, City, StopoverRate, stopover_amount,
 )
 
 
@@ -401,6 +401,14 @@ class TripForm(forms.ModelForm):
                 self.add_error("sub_category", f"{sub.name} doesn't belong to {client.name}.")
             elif client and not sub and client.has_sub_categories and client.sub_categories.exists():
                 self.add_error("sub_category", f"{client.name} has sub-categories ({', '.join(s.name for s in client.sub_categories.all())}) - please choose one.")
+
+        # A newly selected loaded-trip route must have a rate for that client.
+        # Preserve existing historical routes even if their rate was removed.
+        route = cleaned.get("route")
+        if client and route and not cleaned.get("empty_trip"):
+            unchanged = self.instance.pk and self.instance.client_id == client.pk and self.instance.route_id == route.pk
+            if not unchanged and not ClientRate.objects.filter(client=client, route=route).exists():
+                self.add_error("route", "Choose a defined route with a rate for this client.")
 
         # Rate category is a pair: both or neither (and none on an Empty Trip)
         if cleaned.get("empty_trip") or not (cleaned.get("rate_vehicle_type") and cleaned.get("rate_weight") is not None):

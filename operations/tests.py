@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from masters.models import City, Client, Route, StopoverRate, Vehicle, VehicleType
+from masters.models import City, Client, ClientRate, Route, StopoverRate, Vehicle, VehicleType
 from .forms import TripForm
 from .models import Job, Trip
 
@@ -22,6 +22,7 @@ class TripStopoverBillingTests(TestCase):
         cls.other = City.objects.create(name="Hyderabad", code="HYD", latitude=25, longitude=68)
         cls.unselected = City.objects.create(name="Multan", code="MLT", latitude=30, longitude=71)
         cls.route = Route.objects.create(origin=cls.karachi, destination=cls.other, distance_km=160)
+        ClientRate.objects.create(client=cls.client_account, route=cls.route, rate_type="FIXED", current_rate=Decimal(0), effective_date="2026-12-01")
         StopoverRate.objects.create(client=cls.client_account, vehicle_type=cls.vehicle_type, zone="KHI", amount=Decimal("1000"))
         StopoverRate.objects.create(client=cls.client_account, vehicle_type=cls.vehicle_type, zone="OTHER", amount=Decimal("3000"))
 
@@ -46,6 +47,28 @@ class TripStopoverBillingTests(TestCase):
     def save_form(self, form):
         self.assertTrue(form.is_valid(), form.errors.as_json())
         return form.save()
+
+    def test_client_route_options_are_distinct_and_scoped(self):
+        other_client = Client.objects.create(name="Other customer")
+        other_route = Route.objects.create(origin=self.karachi, destination=self.unselected, distance_km=500)
+        ClientRate.objects.create(client=other_client, route=other_route, rate_type="FIXED", current_rate=Decimal(0), effective_date="2026-12-01")
+        ClientRate.objects.create(client=self.client_account, route=self.route, rate_type="FIXED", current_rate=Decimal(0), effective_date="2026-12-20")
+        self.client.force_login(self.user)
+        page = self.client.get(reverse("job_edit", kwargs={"job_id": self.job.job_number}))
+        self.assertEqual(json.loads(page.context["client_routes_json"]), {
+            str(self.client_account.pk): [str(self.route.pk)],
+            str(other_client.pk): [str(other_route.pk)],
+        })
+        wrong = self.form(route=str(other_route.pk))
+        self.assertFalse(wrong.is_valid())
+        self.assertIn("route", wrong.errors)
+
+    def test_historical_route_remains_editable_and_empty_trip_unrestricted(self):
+        trip = self.save_form(self.form())
+        ClientRate.objects.filter(client=self.client_account, route=self.route).delete()
+        self.assertTrue(self.form(instance=trip).is_valid())
+        empty = self.form(empty_trip="on", client="", stopover_city="", extra_stopover_cities=[], stopover_bilty_numbers="", stopover_charges="")
+        self.assertTrue(empty.is_valid(), empty.errors.as_json())
 
     def test_bilty_per_stop_and_total_persist(self):
         trip = self.save_form(self.form()); trip.refresh_from_db()

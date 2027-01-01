@@ -255,6 +255,14 @@ def job_add(request):
     return render(request, "operations/job_form.html", {"form": form})
 
 
+def _client_routes_json():
+    """Distinct routes configured in Client Rates, including legacy/general rates."""
+    routes = {}
+    for client_id, route_id in ClientRate.objects.order_by().values_list("client_id", "route_id").distinct():
+        routes.setdefault(str(client_id), []).append(str(route_id))
+    return json.dumps(routes)
+
+
 def _rate_tonnages_json():
     """Every tonnage that has a Client Rate, as [client, sub-category, route, vehicle type, tons] rows -
     the Job Sheet uses it to offer a trip's Weight (Tons) as a dropdown of the rated tonnages."""
@@ -347,6 +355,7 @@ def job_edit(request, job_id):
                 "trip_formset": trip_formset,
                 "expense_form": JobExpenseForm(instance=expense, rental=is_rental, pool=job.rental_pool),
                 "fuel_formset": JobFuelEntryFormSet(instance=job, prefix="fuel"),
+                "client_routes_json": _client_routes_json(),
                 "rate_tonnages_json": _rate_tonnages_json(),
                 "rate_costs_json": _rate_costs_json(),
                 "fuel_prices_json": _fuel_prices_json(),
@@ -387,7 +396,8 @@ def job_edit(request, job_id):
         "trip_formset": trip_formset,
         "expense_form": expense_form,
         "fuel_formset": fuel_formset,
-        "rate_tonnages_json": _rate_tonnages_json(),
+        "client_routes_json": _client_routes_json(),
+                "rate_tonnages_json": _rate_tonnages_json(),
         "rate_costs_json": _rate_costs_json(),
                 "fuel_prices_json": _fuel_prices_json(),
         "focus_trip_date": request.GET.get("focus") == "trip-date",

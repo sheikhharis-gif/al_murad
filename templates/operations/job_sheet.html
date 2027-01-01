@@ -141,7 +141,7 @@
                 {% endif %}
                 <div id="trip-formset">
                     {% for tf in trip_formset %}
-                    <div class="trip-block border rounded-4 p-3 mb-3 bg-light" data-locked="{% if tf.instance.pk and trip_formset.lock_existing %}1{% else %}0{% endif %}"{% if tf.instance.pk %} id="trip-{{ tf.instance.pk }}"{% elif forloop.last %} id="next-trip"{% endif %}>
+                    <div class="trip-block border rounded-4 p-3 mb-3 bg-light" data-locked="{% if tf.instance.pk and trip_formset.lock_existing %}1{% else %}0{% endif %}"{% if tf.instance.pk %} id="trip-{{ tf.instance.pk }}" data-saved-client="{{ tf.instance.client_id|default_if_none:"" }}" data-saved-route="{{ tf.instance.route_id }}"{% elif forloop.last %} id="next-trip"{% endif %}>
                         {% for hidden in tf.hidden_fields %}{{ hidden }}{% endfor %}
                         {% if tf.instance.pk %}
                         <div class="d-flex justify-content-between align-items-center mb-2">
@@ -192,6 +192,7 @@
                             <div class="col-md-2">
                           <label class="form-label x-small fw-bold mb-1">Defined Route</label>
                                 {{ tf.route }}
+                                {% if tf.route.errors %}<div class="text-danger small mt-1">{{ tf.route.errors.0 }}</div>{% endif %}
                                 <div class="small fw-semibold text-primary mt-1 trip-rate-preview" aria-live="polite">Trip Charges: --</div>
                             </div>
                             <div class="{% if own_vehicle_pick %}col-md-1{% else %}col-md-2{% endif %}">
@@ -588,6 +589,33 @@
             if (e.target.matches('select[name$="-vehicle"]')) syncVehicleType(e.target.closest('.trip-block'));
         });
 
+        var CLIENT_ROUTES = JSON.parse('{{ client_routes_json|default:"{}"|escapejs }}');
+        function syncClientRoutes(block) {
+            var client = block.querySelector('select[name$="-client"]');
+            var route = block.querySelector('select[name$="-route"]');
+            var empty = block.querySelector('input.trip-empty');
+            if (!client || !route) return;
+            var rated = new Set(CLIENT_ROUTES[client.value] || []);
+            var saved = client.value === block.dataset.savedClient ? block.dataset.savedRoute : '';
+            var current = route.value;
+            Array.from(route.options).forEach(function (opt) {
+                if (!opt.value) return;
+                var allowed = (empty && empty.checked) || rated.has(opt.value) ||
+                    (!!saved && opt.value === saved && opt.value === current);
+                opt.disabled = opt.hidden = !allowed;
+            });
+            route.dataset.emptyText = (!client.value && !(empty && empty.checked))
+                ? 'Select client first' : 'No matching defined route';
+            if (current && route.options[route.selectedIndex] && route.options[route.selectedIndex].disabled) {
+                route.value = '';
+                route.dispatchEvent(new Event('change', {bubbles: true}));
+            }
+        }
+        document.querySelectorAll('.trip-block').forEach(syncClientRoutes);
+        document.getElementById('trip-formset').addEventListener('change', function (e) {
+            if (e.target.matches('select[name$="-client"], select[name$="-route"], input.trip-empty'))
+                syncClientRoutes(e.target.closest('.trip-block'));
+        });
         var RATE_TONNAGES = JSON.parse('{{ rate_tonnages_json|default:"[]"|escapejs }}');
         var RATE_COSTS = JSON.parse('{{ rate_costs_json|default:"[]"|escapejs }}');
         // Stopover tariffs are per client and actual vehicle type, in two city bands.
@@ -792,6 +820,8 @@
                 var newRow = templateRow.cloneNode(true);
                 newRow.removeAttribute('id');
                 newRow.dataset.locked = '0';
+                delete newRow.dataset.savedClient;
+                delete newRow.dataset.savedRoute;
                 newRow.querySelectorAll('.trip-lock-label, .trip-errors').forEach(function (el) { el.remove(); });
                 newRow.querySelectorAll('select.trip-ton-select').forEach(function (el) { el.remove(); });
                 newRow.querySelectorAll('.trip-errors').forEach(function (el) { el.remove(); });
@@ -859,6 +889,7 @@
                 if (rowClass === 'trip-block') {
                     syncEmptyTrip(newRow);
                     syncSubCategory(newRow);
+                    syncClientRoutes(newRow);
                     newRow.querySelectorAll('.trip-stopover-charges').forEach(function (el) { delete el.dataset.manual; });
                     syncStopoverVisibility(newRow);
                     renderStopovers(newRow, false);
@@ -882,6 +913,7 @@
                 field.removeAttribute('disabled');
             });
             block.dataset.locked = '0';
+            syncClientRoutes(block);
             renderStopovers(block, false);
             button.style.display = 'none';
             var save = block.querySelector('.trip-save-btn');
