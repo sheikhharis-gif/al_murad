@@ -264,6 +264,14 @@ class TripStopoverBillingTests(TestCase):
         trip = self.save_form(self.form(stopover_charges="5500"))
         self.assertEqual(trip.stopover_charges, Decimal("5500"))
 
+    def test_new_trip_stopover_fields_start_collapsed(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("job_edit", kwargs={"job_id": self.job.job_number}))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'stopover-fields" style="display:none"')
+        self.assertContains(response, 'aria-expanded="false" title="Add a stopover city"')
+        self.assertContains(response, 'Add stop</button>')
+
     def test_saved_job_sheet_renders_bilty_map_and_pricing(self):
         trip = self.save_form(self.form())
         self.client.force_login(self.user)
@@ -279,6 +287,9 @@ class TripStopoverBillingTests(TestCase):
         self.assertContains(response, "B-KHI")
         self.assertContains(response, "B-HYD")
         self.assertContains(response, 'id="trip-%s"' % trip.pk)
+        saved_html = html.split('id="trip-%s"' % trip.pk, 1)[1].split('id="next-trip"', 1)[0]
+        self.assertIn('stopover-fields">', saved_html)
+        self.assertNotIn('stopover-fields" style="display:none"', saved_html)
 
 
 

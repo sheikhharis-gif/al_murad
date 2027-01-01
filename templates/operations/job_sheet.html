@@ -282,7 +282,7 @@
                             </div>
                         </div>
                         {% endif %}
-                        <div class="row g-2 mt-2 align-items-start">
+                        <div class="row g-2 mt-2 align-items-start stopover-fields"{% if not tf.stopover_city.value and not tf.extra_stopover_cities.value and not tf.stopover_city.errors and not tf.stopover_bilty_numbers.errors and not tf.stopover_charges.errors %} style="display:none"{% endif %}>
                             <div class="col-md-8 stopover-col">
                                 <div class="stopover-primary stopover-item border rounded-3 p-2 bg-white">
                                     <div class="row g-2 align-items-end">
@@ -303,18 +303,18 @@
                                 </div>
                                 <div class="stopover-extras" data-name="{{ tf.extra_stopover_cities.html_name }}"
                                      data-initial="{% for v in tf.extra_stopover_cities.value %}{{ v.pk|default:v }},{% endfor %}"></div>
-                                <button type="button" class="btn btn-link btn-sm p-0 mt-1 fw-bold add-stop text-decoration-none"
-                                        title="Trip with more than one stopover city"><i class="bi bi-plus-circle me-1"></i>Add stop</button>
-                                {% if tf.stopover_city.errors %}<div class="text-danger small mt-1">{{ tf.stopover_city.errors.0 }}</div>{% endif %}
-                                {% if tf.stopover_bilty_numbers.errors %}<div class="text-danger small mt-1">{{ tf.stopover_bilty_numbers.errors.0 }}</div>{% endif %}
+                                {% if tf.stopover_city.errors %}<div class="text-danger small mt-1 stopover-field-error">{{ tf.stopover_city.errors.0 }}</div>{% endif %}
+                                {% if tf.stopover_bilty_numbers.errors %}<div class="text-danger small mt-1 stopover-field-error">{{ tf.stopover_bilty_numbers.errors.0 }}</div>{% endif %}
                             </div>
                             <div class="col-md-4 stopover-col">
                                 <label class="form-label x-small fw-bold mb-1">Existing Stopover Charges <span class="text-muted fw-normal">(billing)</span></label>
                                 {{ tf.stopover_charges }}
                                 <div class="stopover-total-note x-small text-muted mt-1" aria-live="polite"></div>
-                                {% if tf.stopover_charges.errors %}<div class="text-danger small mt-1">{{ tf.stopover_charges.errors.0 }}</div>{% endif %}
+                                {% if tf.stopover_charges.errors %}<div class="text-danger small mt-1 stopover-field-error">{{ tf.stopover_charges.errors.0 }}</div>{% endif %}
                             </div>
                         </div>
+                        <button type="button" class="btn btn-link btn-sm p-0 mt-1 fw-bold add-stop text-decoration-none"
+                                aria-expanded="false" title="Add a stopover city"><i class="bi bi-plus-circle me-1"></i>Add stop</button>
                         <div class="route-comparison stopover-col border rounded-3 p-2 mt-2 bg-white" style="display:none;">
                             <div class="fw-bold small mb-1 text-primary">Defined Route &amp; Stopover Rate Suggestions</div>
                             <div class="table-responsive">
@@ -646,11 +646,20 @@
             return 'PKR ' + n.toLocaleString('en-PK', {minimumFractionDigits: 2, maximumFractionDigits: 2});
         }
         function syncStopoverVisibility(block) {
-            // Stopover controls remain available even before selecting the client
-            // or when that client does not yet have a configured stopover tariff.
-            block.querySelectorAll('.stopover-col:not(.route-comparison)').forEach(function(c){c.style.display='';});
-            var panel=block.querySelector('.route-comparison');
-            if (panel) panel.style.display=stopoverSelects(block).some(function(sel){return !!sel.value;})?'':'none';
+            // A fresh trip has only Add stop. Keep existing cities, charges and
+            // validation errors visible, and do not disable or discard form data.
+            var fields = block.querySelector('.stopover-fields');
+            if (!fields) return;
+            var hasStops = stopoverSelects(block).some(function(sel){return !!sel.value;});
+            var amt = block.querySelector('input.trip-stopover-charges');
+            var hasCharge = amt && amt.value !== '' && Number(amt.value) !== 0;
+            var expanded = block.dataset.stopoverExpanded === '1' || hasStops ||
+                hasCharge || !!fields.querySelector('.stopover-field-error');
+            fields.style.display = expanded ? '' : 'none';
+            var add = block.querySelector('button.add-stop');
+            if (add) add.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+            var panel = block.querySelector('.route-comparison');
+            if (panel) panel.style.display = hasStops ? '' : 'none';
         }
         function renderStopovers(block, reprice) {
             var selects = stopoverSelects(block), main = selects[0];
@@ -708,6 +717,7 @@
                     : '';
                 note.classList.toggle('text-danger', !!missing);
             }
+            syncStopoverVisibility(block);
             renderRouteComparison(block);
         }
         function syncStopover(block) { renderStopovers(block, true); }
@@ -758,6 +768,9 @@
                 b.closest('.stopover-item').remove(); syncStopover(blk); return;
             }
             var primary=blk.querySelector('.trip-stopover-city');
+            if (!primary) return;
+            blk.dataset.stopoverExpanded = '1';
+            syncStopoverVisibility(blk);
             if (!primary.value) {
                 primary.focus();
                 return;
@@ -776,6 +789,7 @@
                 syncStopoverVisibility(blk); syncStopover(blk);
             } else if (e.target.matches('select.trip-stopover-city, select.trip-stopover-extra, select[name$="-vehicle_type"]')) {
                 if (e.target.matches('select.trip-stopover-city') && !e.target.value) {
+                    delete blk.dataset.stopoverExpanded;
                     blk.querySelectorAll('.stopover-extras').forEach(function (b) { b.innerHTML=''; });
                 }
                 syncStopover(blk);
@@ -822,6 +836,8 @@
                 newRow.dataset.locked = '0';
                 delete newRow.dataset.savedClient;
                 delete newRow.dataset.savedRoute;
+                delete newRow.dataset.stopoverExpanded;
+                newRow.querySelectorAll('.stopover-field-error').forEach(function (el) { el.remove(); });
                 newRow.querySelectorAll('.trip-lock-label, .trip-errors').forEach(function (el) { el.remove(); });
                 newRow.querySelectorAll('select.trip-ton-select').forEach(function (el) { el.remove(); });
                 newRow.querySelectorAll('.trip-errors').forEach(function (el) { el.remove(); });
