@@ -1249,14 +1249,11 @@ def client_rates(request, client_id):
     rates = ClientRate.objects.filter(client=client).select_related(
         "route__origin", "route__destination", "fuel_product", "vehicle_type", "sub_category")
 
-    # A sub-category is independently billed. Never remove its registered
-    # routes just because another sub-category (or the client default) has
-    # a rate for them. The sub-category form filters exact duplicate entries
-    # in the picker after the rate dimensions have been selected.
+    # A registered route can have independent rates for different vehicle
+    # types, weights, fuel products, sub-categories and effective dates.
+    # Keep all routes in Add Entry for every client; the picker filters exact
+    # duplicates after dimensions are selected and the form validates on POST.
     edit_routes = form.fields["route"].queryset
-    if not client.has_sub_categories:
-        used_route_ids = ClientRate.objects.filter(client=client).order_by().values("route_id")
-        form.fields["route"].queryset = edit_routes.exclude(pk__in=used_route_ids)
 
     # Latest revision per route + vehicle type + weight, and the latest
     # known price per fuel product (now fed by PSO Fuel Prices too) - the

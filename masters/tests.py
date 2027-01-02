@@ -64,23 +64,50 @@ class ClientRateAvailableRoutesTests(TestCase):
         parser.feed(response.content.decode())
         return response, parser.options
 
-    def test_add_picker_excludes_only_current_clients_used_routes(self):
+    def test_add_picker_includes_previously_used_routes_for_standard_client(self):
         response, options = self.get_options(self.first)
-        self.assertEqual(options["id_route"], {str(self.route_b.pk), str(self.route_c.pk)})
-        self.assertEqual(options["editRoute"], {str(r.pk) for r in (self.route_a, self.route_b, self.route_c)})
+        all_routes = {str(r.pk) for r in (self.route_a, self.route_b, self.route_c)}
+        self.assertEqual(options["id_route"], all_routes)
+        self.assertEqual(options["editRoute"], all_routes)
         self.assertEqual(len(response.context["rates"]), 2)
+        self.assertContains(response, "routeOptionAvailable")
 
     def test_another_client_has_independent_picker(self):
         _, options = self.get_options(self.second)
-        self.assertEqual(options["id_route"], {str(self.route_a.pk), str(self.route_c.pk)})
+        self.assertEqual(options["id_route"], {str(r.pk) for r in (self.route_a, self.route_b, self.route_c)})
 
-    def test_route_returns_only_when_last_rate_for_client_is_deleted(self):
+    def test_route_remains_available_when_historical_rates_are_deleted(self):
         self.rate_a.delete()
         _, options = self.get_options(self.first)
-        self.assertNotIn(str(self.route_a.pk), options["id_route"])
+        self.assertIn(str(self.route_a.pk), options["id_route"])
         self.rate_a_later.delete()
         _, options = self.get_options(self.first)
         self.assertEqual(options["id_route"], {str(r.pk) for r in (self.route_a, self.route_b, self.route_c)})
+
+    def test_standard_client_can_add_independent_rates_but_not_exact_duplicate(self):
+        from .models import VehicleType
+        fuel = FuelProduct.objects.create(name="TEST DIESEL")
+        pso = Vendor.objects.create(name="PSO")
+        VendorFuelPrice.objects.create(vendor=pso, product=fuel, fuel_price=Decimal("300"), effective_date=date(2026, 12, 16))
+        first_vehicle = VehicleType.objects.create(name="TEST 20FT DRY")
+        second_vehicle = VehicleType.objects.create(name="TEST 24FT DRY")
+        payload = {
+            "route": self.route_a.pk, "fuel_product": fuel.pk, "vehicle_type": first_vehicle.pk,
+            "weight_tons": "9", "current_rate": "1500", "current_fuel_price": "300",
+            "effective_percent": "50", "updated_fuel_price": "300", "effective_date": "2026-12-16",
+        }
+        url = reverse("client_rates", args=[self.first.pk])
+        self.assertEqual(self.client.post(url, payload).status_code, 302)
+        duplicate = self.client.post(url, payload)
+        self.assertEqual(duplicate.status_code, 200)
+        self.assertContains(duplicate, "exists on this date")
+        payload["vehicle_type"] = second_vehicle.pk
+        self.assertEqual(self.client.post(url, payload).status_code, 302)
+        payload["weight_tons"] = "10"
+        self.assertEqual(self.client.post(url, payload).status_code, 302)
+        payload["effective_date"] = "2026-12-18"
+        self.assertEqual(self.client.post(url, payload).status_code, 302)
+        self.assertEqual(ClientRate.objects.filter(client=self.first, route=self.route_a, fuel_product=fuel).count(), 4)
 
     def test_edit_existing_route_still_saves(self):
         response = self.client.post(reverse("client_rate_edit", args=[self.first.pk, self.rate_a.pk]), {

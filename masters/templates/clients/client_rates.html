@@ -1061,11 +1061,11 @@ document.addEventListener('DOMContentLoaded', function () {
     if (routeSelect) {
         routeSelect.routeSearchCodes = JSON.parse('{{ route_codes_json|escapejs }}');
     }
-    // Every sub-category is billed separately. A route is available until
-    // the exact sub-category/fuel/vehicle/weight/effective-date entry exists.
-    // Keep the current selection visible so a change cannot silently erase
-    // input; server-side validation still rejects an exact duplicate.
-    if (routeSelect && subCategorySelect) {
+    // Apply the same dimension-specific duplicate guard to every client,
+    // including those without sub-categories. Existing routes may be used
+    // for new dates, vehicle types, fuel products, weights or sub-categories.
+    // Keep current selection visible; the server rejects exact duplicates.
+    if (routeSelect) {
         routeSelect.routeOptionAvailable = function (routeId) {
             if (routeSelect.value === routeId) return true;
             if (!vehicleTypeSelect || !vehicleTypeSelect.value || !effDate || !effDate.value) return true;
