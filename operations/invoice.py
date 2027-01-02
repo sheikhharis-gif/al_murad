@@ -627,6 +627,13 @@ def invoice_cancel(request):
                                           f"Their {trip_count} trip(s) can be invoiced again.")
         return redirect(back)
 
+    return render(request, "operations/invoice_cancel.html", {
+        "invoices": invoices.order_by("-created_at", "-id"),
+        "clients": Client.objects.order_by("name"),
+        "start_date": start.isoformat() if start else "", "end_date": end.isoformat() if end else "",
+        "client_id": client_id, "q": q,
+    })
+
 
 @login_required
 def invoice_pending(request):
@@ -656,13 +663,6 @@ def invoice_pending(request):
         "trips": trips,
         "pending_clients": pending_clients,
         "pending_total": sum(item["count"] for item in pending_clients),
-    })
-
-    return render(request, "operations/invoice_cancel.html", {
-        "invoices": invoices.order_by("-created_at", "-id"),
-        "clients": Client.objects.order_by("name"),
-        "start_date": start.isoformat() if start else "", "end_date": end.isoformat() if end else "",
-        "client_id": client_id, "q": q,
     })
 
 

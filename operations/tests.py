@@ -7,7 +7,7 @@ from django.urls import reverse
 
 from masters.models import City, Client, ClientRate, Route, StopoverRate, Vehicle, VehicleType
 from .forms import TripForm
-from .models import Job, Trip
+from .models import GeneratedInvoice, Job, Trip
 
 
 class TripStopoverBillingTests(TestCase):
@@ -329,3 +329,51 @@ class VoyageRegisterSearchTests(TestCase):
         self.assertContains(response, 'value="238"')
         self.assertContains(response, 'data-job-number="%s"' % self.active.job_number)
         self.assertNotContains(response, 'data-job-number="%s"' % self.pool.job_number)
+
+
+class InvoiceCancelTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = get_user_model().objects.create_user(username="invoice-operator")
+        cls.account = Client.objects.create(name="Invoice test customer")
+        cls.other_account = Client.objects.create(name="Other invoice customer")
+        cls.live = GeneratedInvoice.objects.create(client=cls.account, invoice_no="TEST-INV-001")
+        cls.other = GeneratedInvoice.objects.create(client=cls.other_account, invoice_no="TEST-INV-002")
+        cls.cancelled = GeneratedInvoice.objects.create(client=cls.account, invoice_no="TEST-INV-003", status="CANCELLED")
+
+    def setUp(self):
+        self.client.force_login(self.user)
+        self.url = reverse("invoice_cancel")
+
+    def test_get_renders_live_invoices_without_mutating_them(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "operations/invoice_cancel.html")
+        self.assertContains(response, self.live.invoice_no)
+        self.assertContains(response, self.other.invoice_no)
+        self.assertNotContains(response, self.cancelled.invoice_no)
+        self.live.refresh_from_db()
+        self.assertEqual(self.live.status, "DRAFT")
+
+    def test_get_filters_by_client_and_number(self):
+        response = self.client.get(self.url, {"client": self.account.pk, "q": "TEST-INV-001"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(list(response.context["invoices"]), [self.live])
+
+    def test_post_requires_confirmation_and_only_cancels_visible_invoices(self):
+        response = self.client.post(self.url, {"invoice": [self.live.pk], "confirm": "NO"}, follow=True)
+        self.assertEqual(response.status_code, 200)
+        self.live.refresh_from_db()
+        self.assertEqual(self.live.status, "DRAFT")
+        response = self.client.post(self.url, {"invoice": [self.live.pk, self.other.pk],
+                                              "client": self.account.pk, "confirm": "CANCEL"}, follow=True)
+        self.assertEqual(response.status_code, 200)
+        self.live.refresh_from_db(); self.other.refresh_from_db()
+        self.assertEqual(self.live.status, "CANCELLED")
+        self.assertEqual(self.other.status, "DRAFT")
+        self.assertEqual(list(response.context["invoices"]), [])
+
+    def test_pending_invoice_page_still_renders(self):
+        response = self.client.get(reverse("invoice_pending"))
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "operations/invoice_pending.html")
